@@ -8,23 +8,33 @@
   <link rel="icon" href="/favicon.png" sizes="64x64" type="image/png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/style.css">
+  <!-- Nur fuer diese Seite, deshalb hier und nicht in style.css: der Rahmen der eingebetteten Arbeit und Links in der Bildzeile. -->
+  <style>
+    .work__frame { display: block; width: 100%; aspect-ratio: 1; border: 0; margin: 0 0 1rem; }
+    .work__caption a { color: inherit; }
+    .work__caption a.work__meta { color: var(--leise); }
+  </style>
 </head>
 <body>
 
   <header class="site-header">
     <a href="../" class="site-header__home">Gian-Luca Savino</a>
-    <!-- Uebersicht der Projekte: je Projekt ein Link auf dessen eigene Seite -->
-    <nav class="site-header__nav" aria-label="projects">
-      <a href="https://gnlcsvn.github.io/z-fighting/" target="_blank" rel="noopener">z-fighting</a>
-    </nav>
   </header>
 
   <!-- Die Sammlung: neueste Arbeit oben. Eine Arbeit = ein <article class="work">
        mit einem oder mehreren Bildern und einer Zeile darunter. -->
   <main class="feed">
 
+    <article class="work" id="z-fighting">
+      <!-- Das Projekt rechnet sein Bild selbst: eine kleine Seite des Projekts (embed.html im Repo gnlcsvn/z-fighting),
+           hier eingebettet. Sie dreht die Flaeche und wechselt zwischen 3D- und Plotteransicht; ein Klick fuehrt zum Projekt. -->
+      <iframe class="work__frame" src="https://z-fighting.gianlucasavino.com/embed.html" title="An Enneper surface fighting its own copy, turning slowly and switching between the 3D view and the pen plotter view."></iframe>
+      <p class="work__caption"><a href="https://z-fighting.gianlucasavino.com/" target="_blank" rel="noopener">z-fighting</a><a class="work__meta" href="https://z-fighting.gianlucasavino.com/" target="_blank" rel="noopener">click to see the full project</a></p>
+    </article>
+
+
     <article class="work" id="plotter-2025-05">
-      <img class="work__image" src="bilder/plotter_mai_2025.jpg" width="1780" height="1780" alt="A pen plotter drawing in black ink: two large overlapping discs of fine radial lines around two small circles, one above the other.">
+      <img class="work__image" src="bilder/plotter_mai_2025.jpg" width="1780" height="1780" loading="lazy" alt="A pen plotter drawing in black ink: two large overlapping discs of fine radial lines around two small circles, one above the other.">
       <p class="work__caption"><span>unnamed</span><span class="work__meta">plotter drawing, may 2025</span></p>
     </article>
 
@@ -42,10 +52,6 @@
     </article>
     <script src="../js/mirror.js"></script>
 
-    <article class="work" id="z-fighting">
-      <img class="work__image" src="bilder/zfighting_klein_mockup.png" width="1410" height="1410" loading="lazy" alt="A framed pen plotter drawing of a Klein bottle in blue horizontal and red vertical strokes.">
-      <p class="work__caption"><span>klein bottle</span><a class="work__meta" href="https://gnlcsvn.github.io/z-fighting/" target="_blank" rel="noopener">z-fighting</a></p>
-    </article>
 
   </main>
 
