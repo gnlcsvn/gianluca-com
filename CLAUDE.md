@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Personal website of Gian-Luca Savino: a business-card home page with a name and a few links, an art page, a feed with its own editor, and a private text editor. Vanilla HTML, CSS and a few small scripts, no build step, no dependencies. Hosted on GitHub Pages at gianlucasavino.com.
+Personal website of Gian-Luca Savino: a business-card home page with a name and a few links, an art page, a tools page, a feed with its own editor, and a private text editor. Vanilla HTML, CSS and a few small scripts, no build step, no dependencies. Hosted on GitHub Pages at gianlucasavino.com.
 
 The site is deliberately maintenance-free. Do not add articles, a bio, or a resume unless asked. The only automation is the video workflow described under Feed. Earlier versions (articles, data insights, resume) live in the git history.
 
@@ -19,16 +19,17 @@ No build, lint, or test commands exist—this is intentional.
 
 ## Architecture
 
-- `index.html`: the card, centered in the viewport. A name (`.card__name`), a list of links about me (`.card__links`), and below it, separated by a blank line, a second list for projects (`.card__links--projects`).
+- `index.html`: the card, centered in the viewport. A name (`.card__name`), a list of links about me (`.card__links`), and below it, separated by a blank line, a second list for projects (`.card__links--projects`: band, art, tools, feed).
 - `404.html`: same card layout, links back home. Uses root-absolute paths because GitHub Pages serves it for any missing URL.
 - `css/style.css`: the only stylesheet.
 - `favicon.svg`, `favicon.png`, `favicon.ico`: the logo alone on a transparent ground, linked from every page: three squares in red, blue and green, each side one felt-pen stroke, overlapping and painting over each other, almost but not quite straight, like a pen plotter draws them (after a drawing by Frieder Nake). The PNG and ICO carry the blotchy pen texture; the SVG draws the same twelve strokes as lines with `mix-blend-mode: multiply`, and in dark mode with `screen` and a lighter blue.
 
 - `art/index.html`: the art page. One long scroll page that collects all pictures, newest work on top. The header shows only the name (link home). A project with its own site is a work like any other, at its place in the list: z-fighting (top entry since 2026-12-03) is an `<iframe class="work__frame">` of `https://z-fighting.gianlucasavino.com/embed.html`, a small page in the repository `gnlcsvn/z-fighting` that computes the picture live (one surface, turning, switching between the 3D and the pen plotter view) and is itself a link to the project; the caption links there too. The few styles for it sit in a `<style>` block in `art/index.html`, not in `css/style.css`, so the editor version number need not be raised.
 - `art/bilder/`: the pictures for the art page. `art/bilder/original/` holds full-resolution originals that the page only links to.
+- `tools/index.html`: the tools page, built like the art page (same head, same header with only the name, same classes). One `<article class="work">` per tool, newest on top: a picture (`tools/bilder/`), a caption with name and year on the left and a quiet "github" link on the right, and a short `.work__text` below. Its few styles sit in a `<style>` block in the page, not in `css/style.css`. The rule: art is for things to look at, tools for things to use; an entry lives in one place only.
 - `js/mirror.js`: drives the "reflection" piece on the art page. The picture `spiegelung.jpg` is cropped so that the mirror axis (the walkway) sits exactly in the middle. Closed, the frame (`.mirror--closed`) shows only the top half of the picture rotated by 180 degrees, i.e. the reflection, upright. A tap on the picture or on "turn" rotates it back around the walkway while the frame grows downward to show the whole picture. Without JavaScript the whole picture is shown. If the picture is replaced, crop it symmetrically around the mirror axis and update the two `padding-bottom` ratios in `css/style.css` (height/width, and half of it).
 
-**Adding a work to the art page:** put the image files in `art/bilder/`, then add an `<article class="work">` at the top of `<main class="feed">` in `art/index.html`: one or more `<img class="work__image">` (with `width`, `height`, `alt`, and `loading="lazy"` for everything below the first image) followed by a `<p class="work__caption">` with the title on the left and a quiet `.work__meta` on the right (medium, or a link to the project). A new project also gets a link in `.site-header__nav`.
+**Adding a work to the art page:** put the image files in `art/bilder/`, then add an `<article class="work">` at the top of `<main class="feed">` in `art/index.html`: one or more `<img class="work__image">` (with `width`, `height`, `alt`, and `loading="lazy"` for everything below the first image) followed by a `<p class="work__caption">` with the title on the left and a quiet `.work__meta` on the right (medium, or a link to the project).
 
 ## Feed
 

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gian-Luca Savino, tools</title>
+  <meta name="description" content="Gian-Luca Savino, tools">
+  <link rel="icon" href="/favicon.png" sizes="64x64" type="image/png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/style.css">
+  <!-- Nur fuer diese Seite, deshalb hier und nicht in style.css: Links in der Bildzeile und der kurze Text darunter. -->
+  <style>
+    .work__caption a { color: inherit; }
+    .work__caption a.work__meta { color: var(--leise); }
+    .work__text { margin: 0.6rem 0 0; max-width: 34rem; }
+  </style>
+</head>
+<body>
+
+  <header class="site-header">
+    <a href="../" class="site-header__home">Gian-Luca Savino</a>
+  </header>
+
+  <!-- Die Sammlung: neuestes Werkzeug oben. Ein Werkzeug = ein <article class="work">
+       mit einem Bild, einer Zeile darunter (Name und Jahr, rechts der Link) und einem kurzen Text. -->
+  <main class="feed">
+
+    <article class="work" id="axilive">
+      <img class="work__image" src="bilder/axilive.gif" width="1200" height="650" alt="A screen recording of the axilive app: the simulated plotter writes the word hello world on the sheet on the left, while the Nintendo Switch Pro Controller on the right shows which buttons are pressed.">
+      <p class="work__caption"><a href="https://github.com/gnlcsvn/axilive" target="_blank" rel="noopener">axilive, 2026</a><a class="work__meta" href="https://github.com/gnlcsvn/axilive" target="_blank" rel="noopener">github</a></p>
+      <p class="work__text">Draw on an AxiDraw V3 pen plotter with a Nintendo Switch Pro Controller. A local web app shows the sheet, the pen and the controller live, and records what you draw as SVG.</p>
+    </article>
+
+  </main>
+
+</body>
+</html>
