@@ -1,6 +1,31 @@
 {
   "posts": [
     {
+      "id": "20261210-230009",
+      "date": "2026-12-10T23:00:09+01:00",
+      "text": "wizards rule!",
+      "media": [
+        {
+          "type": "image",
+          "src": "media/20261210-230009-1.jpg",
+          "width": 928,
+          "height": 928
+        },
+        {
+          "type": "image",
+          "src": "media/20261210-230009-2.jpg",
+          "width": 1024,
+          "height": 1024
+        },
+        {
+          "type": "image",
+          "src": "media/20261210-230009-3.jpg",
+          "width": 1024,
+          "height": 1024
+        }
+      ]
+    },
+    {
       "id": "20261210-174132",
       "date": "2026-12-10T17:41:32+01:00",
       "text": "**Let ~~me Google~~ my agent make that for you**\n\nIch habe immer gedacht, KI würde grundlegend die Art und Weise verändern, wie Menschen mit Computern umgehen. Ich habe das ab meiner ersten Interaktion mit Coding Agents sofort gesehen. Januar 2026 mit Opus 4.5 war das, glaube ich.\n\nBis dahin war es einfach nur Informatikern und Informatikerinnen vorbehalten, wirklich den Computer als Maschine zu nutzen. Jeder andere Mensch war darauf angewiesen, dass irgendeine Person ihnen ein Interface baut, eine Art und Weise, wie sie mit dem Computer interagieren können, auf einer abstrakten Ebene, aber eben auch nur mit dem Funktionsumfang, den diese abstrakte Ebene bereitstellt. Um Informationen finden zu können, gab es Suchmaschinen, um Bilder zu bearbeiten, gab es Photoshop, um Dateien zu organisieren, gab es Dateisysteme, um Texte zu schreiben, gab es Word. Wenn ich eine Präsentation machen wollte, musste ich halt PowerPoint benutzen. Aber das ist ja alles immer nur ein umständlicher Weg gewesen, über eine bestimmte Software das zu machen, was ich eigentlich machen wollte.\n\nFür mich war so eine Sache zum Beispiel diese klassischen YouTube zu MP3-Konverterseiten. Wenn ich ein YouTube-Video zu einer MP3 konvertieren wollte, dann musste ich so eine komische, sketchy Webseite suchen, und wenn es die nicht gab, dann ging das ja nicht. Ich war quasi darauf angewiesen, dass das, was ich machen möchte, irgendjemand in eine Form gebracht hat, die ich benutzen kann.\n\nUnd diese Barriere ist jetzt mit KI-Agenten, mit Coding-Agents komplett weggefallen. Ich kann jetzt einfach meinem Coding-Agent sagen, was ich will, und der Coding-Agent findet einen Weg, den Computer so zu bedienen, dass das passiert, was ich möchte. Ich muss eben nicht mehr ein Tool bedienen können, sondern ich muss die Vorstellungskraft haben, zu wissen, was ich machen will. Ich muss den Computer am Ende nicht mehr bedienen. Ich kann den Computer jetzt einfach nur noch benutzen als Maschine, um meine Aufgaben zu lösen. Und das kann jetzt jeder Mensch, eben nicht mehr nur Informatiker und Informatikerinnen.\n\nUnd was ich jetzt im Dezember 2026 etwas erschüttert feststellen muss, ist, dass das überhaupt nicht stimmt. Dass Menschen überhaupt nicht verstehen, was das bedeutet. Dass alle Menschen immer noch wollen, dass man ihnen eine App baut oder eine Software hinlegt, die das für sie macht. Und das macht mich ehrlich gesagt irgendwie fertig.\n\nUnd gleichzeitig, wenn man drüber nachdenkt, wundert es mich auch nicht so richtig, weil es irgendwie schon immer so war. Nicht umsonst machen wir uns heute immer noch über Menschen lustig, die nicht wirklich gut googeln können. Nicht umsonst gibt es Seiten wie Let Me Google That For You. Manche Menschen wissen auf eine natürliche Art und Weise, wie man Informationen im Internet findet und wie man eine Suchmaschine bedient, und andere Leute setzen sich daran und kriegen es einfach überhaupt nicht hin. Und auf eine Art und Weise ist das, was ich erwartet habe, ein bisschen das gleiche Problem. Die Leute interessieren sich einfach nicht dafür. Es ist ihnen am Ende auch einfach egal, weil es sie nicht betrifft, nicht berührt oder sie einfach auch nicht verstehen, warum es für sie überhaupt irgendeine Relevanz hat.\n\nIch habe zum Beispiel gedacht, okay, damit ist natürlich jetzt dieses Business, für andere Leute Webseiten bauen, halt weg. Menschen können mit einem Prompt eine schicke One-Pager-Webseite rauszaubern mit Claude Code, und die ist besser als jede Baukasten-Webseite von vor einem Jahr. Und trotzdem macht das keiner. Und trotzdem benutzen Leute noch diese Baukästen, und die Webseiten werden unbrauchbar, hässlich, und dann kommen sie wieder zu mir und fragen mich, ob ich ihnen eine Webseite bauen kann. Und genau wie vor 3-4 Jahren kann ich ihnen eine Webseite bauen. Vor 3-4 Jahren hat mich das vielleicht ein paar Wochen Arbeit gekostet. Jetzt kostet es mich ein paar Tage, und es kommt eine wirklich schöne Webseite raus.\n\nUnd so langsam wird mir klar, dass diese Barriere eben nicht für alle fällt. Die fällt für mich und für viele Menschen, die eben auch schon vorher die Vorstellungskraft, die Mittel und die Skills hatten, sich durchzuarbeiten. Für die fällt diese Barriere massivst. Aber für alle anderen macht es einfach zum Großteil keinen Unterschied.\n\nUnd deswegen würde ich mich nicht wundern, wenn wir uns in 5 Jahren nicht mehr gegenseitig aus Spaß die Let Me Google That For You Seite zuschicken, sondern Leute sich darüber lustig machen: hey, hier, mein Agent hat das schnell für dich gemacht. Weil so waren die Menschen schon immer, und wahrscheinlich wird es auch einfach immer so bleiben.\n\nHat mich ein bisschen erwischt, dieser Gedanke. Ich war am Anfang des Jahres wirklich euphorisch, was das für mich und vor allem die Menschen um mich herum bedeutet. Am Ende des Jahres bin ich ein bisschen ernüchtert. Und gleichzeitig bestärkt mich das umso mehr, meine Zeit und Arbeit dem zu widmen, anderen Menschen mit diesen Technologien im Alltag, im Arbeitsleben und bei ihren Problemen zu helfen. Und das ist das, was ich im nächsten Jahr verstärkt machen möchte.",
