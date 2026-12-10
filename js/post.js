@@ -1027,6 +1027,7 @@
     var state = el('span', 'post__state');
     var edit = el('button', 'editor__quiet', 'edit');
     var del = el('button', 'editor__quiet', 'delete');
+    var insta = el('button', 'editor__quiet', 'insta');
     // Ein Entwurf ("draft": true) steht in posts.json, aber nicht im Feed.
     var post = findPost(current, article.id);
     var out = post && post.draft ? el('button', 'editor__quiet', 'publish') : null;
@@ -1038,12 +1039,14 @@
     function asking(on) {
       ask.hidden = !on;
       edit.hidden = on;
+      insta.hidden = on;
       if (out) { out.hidden = on; }
       del.hidden = on;
       state.hidden = on;
     }
 
-    edit.type = del.type = yes.type = no.type = 'button';
+    edit.type = del.type = yes.type = no.type = insta.type = 'button';
+    insta.addEventListener('click', function () { toInstagram(article.id, insta); });
     edit.addEventListener('click', function () { startEdit(article.id); });
     del.addEventListener('click', function () { asking(true); yes.focus(); });
     no.addEventListener('click', function () { asking(false); del.focus(); });
@@ -1060,11 +1063,114 @@
       out.addEventListener('click', function () { release(article.id); });
       box.appendChild(out);
     }
+    box.appendChild(insta);
     box.appendChild(edit);
     box.appendChild(del);
     box.appendChild(ask);
     head.appendChild(box);
     asking(false);
+  }
+
+  // ---------- Fuer Instagram ----------
+
+  // "insta" an einem Post bereitet ihn fuer Instagram vor, in zwei Tipps: iOS kann aus dem
+  // Browser Bild und Text nicht zusammen teilen (mit Text fallen die Dateien weg), und das
+  // Teilen-Menue muss direkt auf einen Tipp folgen, nicht erst nach dem Laden der Dateien.
+  // Erster Tipp: die Caption in die Zwischenablage, die Bilder und Videos laden.
+  // Zweiter Tipp ("share media"): das Teilen-Menue mit den Dateien; dort Instagram waehlen
+  // und die Caption einfuegen. Die Dateien kommen von der Website, der Post muss also live sein.
+
+  // Der Text ohne die Zeichen des Feeds: **fett**, *kursiv*, `code`, [Text](Adresse), "> ".
+  function caption(text) {
+    var lines = String(text || '').split('\n').map(function (line) {
+      return line.replace(/^> /, '')
+        .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*\s][^*]*)\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1');
+    });
+    return lines.join('\n').replace(/\s+$/, '') + '\n\nLink in Bio';
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement('textarea');
+      var ok = false;
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(area);
+      if (ok) { resolve(); } else { reject(new Error('copy failed')); }
+    });
+  }
+
+  // Die Bilder und Videos des Posts als Dateien, in ihrer Reihenfolge.
+  function mediaFiles(post) {
+    var items = (post.media || []).filter(function (item) {
+      return (item.type === 'image' || item.type === 'video') && !item.processing;
+    });
+    return Promise.all(items.map(function (item) {
+      return fetch('../feed/' + item.src, { cache: 'no-cache' }).then(function (res) {
+        if (!res.ok) { throw new Error('A file is not on the website yet. Wait until the post is live.'); }
+        return res.blob();
+      }).then(function (blob) {
+        var type = blob.type || (item.type === 'video' ? 'video/mp4' : 'image/jpeg');
+        return new File([blob], item.src.split('/').pop(), { type: type });
+      });
+    }));
+  }
+
+  function toInstagram(id, button) {
+    var post = findPost(current, id);
+    var files = button.files;
+    if (!post) { return; }
+
+    // Zweiter Tipp: die vorbereiteten Dateien teilen.
+    if (files) {
+      button.files = null;
+      button.textContent = 'insta';
+      navigator.share({ files: files }).then(function () {
+        say('Shared. In Instagram, paste the caption.');
+      }).catch(function (error) {
+        if (error && error.name === 'AbortError') {
+          say('Sharing cancelled. Tap insta to start again.');
+        } else {
+          say('Sharing failed: ' + (error && error.message ? error.message : 'unknown error'), true);
+        }
+      });
+      return;
+    }
+
+    // Erster Tipp: Caption kopieren (noch im Tipp, sonst verweigert es der Browser), dann laden.
+    copyText(caption(post.text)).then(function () {
+      if (!(post.media || []).some(function (item) { return item.type === 'image' || item.type === 'video'; })) {
+        say('Caption copied. This post has no picture or video.');
+        return null;
+      }
+      say('Caption copied. Loading the media ...', true);
+      return mediaFiles(post).then(function (loaded) {
+        if (!loaded.length) {
+          say('Caption copied. The media is still being processed, try again in a minute.');
+          return;
+        }
+        if (!navigator.canShare || !navigator.canShare({ files: loaded })) {
+          say('Caption copied, but this browser cannot share files. Try it on the phone.', true);
+          return;
+        }
+        button.files = loaded;
+        button.textContent = 'share media';
+        say('Caption copied. Tap "share media", pick Instagram, paste the caption.', true);
+      });
+    }).catch(function (error) {
+      say(error && error.message && error.message !== 'copy failed' ? error.message : 'The caption could not be copied.', true);
+    });
   }
 
   // ---------- Ist es schon live? ----------
