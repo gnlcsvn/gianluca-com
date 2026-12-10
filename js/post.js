@@ -1081,6 +1081,7 @@
   // und die Caption einfuegen. Die Dateien kommen von der Website, der Post muss also live sein.
 
   // Der Text ohne die Zeichen des Feeds: **fett**, *kursiv*, `code`, [Text](Adresse), "> ".
+  // Links bleiben nur als Wort stehen; in einer Instagram-Caption waeren sie nicht klickbar.
   function caption(text) {
     var lines = String(text || '').split('\n').map(function (line) {
       return line.replace(/^> /, '')
@@ -1089,7 +1090,7 @@
         .replace(/\*([^*\s][^*]*)\*/g, '$1')
         .replace(/`([^`]+)`/g, '$1');
     });
-    return lines.join('\n').replace(/\s+$/, '') + '\n\nLink in Bio';
+    return lines.join('\n').replace(/\s+$/, '');
   }
 
   function copyText(text) {
