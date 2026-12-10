@@ -1,6 +1,19 @@
 {
   "posts": [
     {
+      "id": "20261210-115102",
+      "date": "2026-12-10T11:51:02+01:00",
+      "text": "bin ich das?",
+      "media": [
+        {
+          "type": "image",
+          "src": "media/20261210-115102-1.jpg",
+          "width": 928,
+          "height": 1232
+        }
+      ]
+    },
+    {
       "id": "20261203-135227",
       "date": "2026-12-03T13:52:27+01:00",
       "text": "penplotting is kinda beautiful, not only the result but the process itself. Creating something digital and bringing it into the real world through a very mechanical process has something magical to it",
