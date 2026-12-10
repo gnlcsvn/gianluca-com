@@ -1027,7 +1027,7 @@
     var state = el('span', 'post__state');
     var edit = el('button', 'editor__quiet', 'edit');
     var del = el('button', 'editor__quiet', 'delete');
-    var insta = el('button', 'editor__quiet', 'insta');
+    var social = el('button', 'editor__quiet', 'social');
     // Ein Entwurf ("draft": true) steht in posts.json, aber nicht im Feed.
     var post = findPost(current, article.id);
     var out = post && post.draft ? el('button', 'editor__quiet', 'publish') : null;
@@ -1039,14 +1039,14 @@
     function asking(on) {
       ask.hidden = !on;
       edit.hidden = on;
-      insta.hidden = on;
+      social.hidden = on;
       if (out) { out.hidden = on; }
       del.hidden = on;
       state.hidden = on;
     }
 
-    edit.type = del.type = yes.type = no.type = insta.type = 'button';
-    insta.addEventListener('click', function () { toInstagram(article.id, insta); });
+    edit.type = del.type = yes.type = no.type = social.type = 'button';
+    social.addEventListener('click', function () { toSocial(article.id, social); });
     edit.addEventListener('click', function () { startEdit(article.id); });
     del.addEventListener('click', function () { asking(true); yes.focus(); });
     no.addEventListener('click', function () { asking(false); del.focus(); });
@@ -1063,7 +1063,7 @@
       out.addEventListener('click', function () { release(article.id); });
       box.appendChild(out);
     }
-    box.appendChild(insta);
+    box.appendChild(social);
     box.appendChild(edit);
     box.appendChild(del);
     box.appendChild(ask);
@@ -1071,14 +1071,18 @@
     asking(false);
   }
 
-  // ---------- Fuer Instagram ----------
+  // ---------- Fuer Instagram, X und Co. ----------
 
-  // "insta" an einem Post bereitet ihn fuer Instagram vor, in zwei Tipps: iOS kann aus dem
-  // Browser Bild und Text nicht zusammen teilen (mit Text fallen die Dateien weg), und das
-  // Teilen-Menue muss direkt auf einen Tipp folgen, nicht erst nach dem Laden der Dateien.
-  // Erster Tipp: die Caption in die Zwischenablage, die Bilder und Videos laden.
-  // Zweiter Tipp ("share media"): das Teilen-Menue mit den Dateien; dort Instagram waehlen
-  // und die Caption einfuegen. Die Dateien kommen von der Website, der Post muss also live sein.
+  // "social" an einem Post bereitet ihn zum Teilen auf anderen Plattformen vor, in zwei Klicks.
+  // Erster Klick: der Text in die Zwischenablage, die Bilder und Videos laden.
+  // Zweiter Klick, am Telefon ("share media"): das Teilen-Menue mit den Dateien; dort die App
+  // waehlen und den Text einfuegen. iOS kann aus dem Browser Bild und Text nicht zusammen teilen
+  // (mit Text fallen die Dateien weg), und das Teilen-Menue muss direkt auf einen Klick folgen,
+  // nicht erst nach dem Laden der Dateien.
+  // Zweiter Klick, am Rechner ("download media"): die Dateien herunterladen, denn das
+  // Teilen-Menue des Rechners kennt X und Instagram meist nicht. Dann auf der Website der
+  // Plattform hochladen und den Text einfuegen.
+  // Die Dateien kommen von der Website, der Post muss also live sein.
 
   // Der Text ohne die Zeichen des Feeds: **fett**, *kursiv*, `code`, [Text](Adresse), "> ".
   // Links bleiben nur als Wort stehen; in einer Instagram-Caption waeren sie nicht klickbar.
@@ -1093,11 +1097,21 @@
     return lines.join('\n').replace(/\s+$/, '');
   }
 
+  // Zuerst ueber die Zwischenablage-Schnittstelle (muss im Klick selbst beginnen); fehlt sie
+  // oder lehnt sie ab, ueber ein verstecktes Textfeld.
   function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text);
+    function viaField() {
+      if (copyByField(text)) { return; }
+      throw new Error('copy failed');
     }
-    return new Promise(function (resolve, reject) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(viaField);
+    }
+    return Promise.resolve().then(viaField);
+  }
+
+  function copyByField(text) {
+    return (function () {
       var area = document.createElement('textarea');
       var ok = false;
       area.value = text;
@@ -1108,8 +1122,8 @@
       area.select();
       try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
       document.body.removeChild(area);
-      if (ok) { resolve(); } else { reject(new Error('copy failed')); }
-    });
+      return ok;
+    }());
   }
 
   // Die Bilder und Videos des Posts als Dateien, in ihrer Reihenfolge.
@@ -1128,49 +1142,84 @@
     }));
   }
 
-  function toInstagram(id, button) {
+  // Telefon oder Tablet: dort gibt es ein Teilen-Menue mit den Apps.
+  function touchDevice() {
+    return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  }
+
+  // Der Knopf zeigt, was der naechste Klick tut; nach einer Weile wieder "social".
+  function label(button, text, files) {
+    window.clearTimeout(button.reset);
+    button.files = files || null;
+    button.textContent = text;
+    if (!files) {
+      button.reset = window.setTimeout(function () { button.textContent = 'social'; }, 3000);
+    }
+  }
+
+  function download(files) {
+    files.forEach(function (file) {
+      var link = document.createElement('a');
+      var url = URL.createObjectURL(file);
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    });
+  }
+
+  function toSocial(id, button) {
     var post = findPost(current, id);
     var files = button.files;
     if (!post) { return; }
 
-    // Zweiter Tipp: die vorbereiteten Dateien teilen.
+    // Zweiter Klick: die vorbereiteten Dateien teilen oder herunterladen.
     if (files) {
-      button.files = null;
-      button.textContent = 'insta';
-      navigator.share({ files: files }).then(function () {
-        say('Shared. In Instagram, paste the caption.');
-      }).catch(function (error) {
-        if (error && error.name === 'AbortError') {
-          say('Sharing cancelled. Tap insta to start again.');
-        } else {
-          say('Sharing failed: ' + (error && error.message ? error.message : 'unknown error'), true);
-        }
-      });
+      if (touchDevice()) {
+        label(button, 'social');
+        navigator.share({ files: files }).then(function () {
+          say('Shared. In the app, paste the text.');
+        }).catch(function (error) {
+          if (error && error.name === 'AbortError') {
+            say('Sharing cancelled. Tap social to start again.');
+          } else {
+            say('Sharing failed: ' + (error && error.message ? error.message : 'unknown error'), true);
+          }
+        });
+      } else {
+        download(files);
+        label(button, 'downloaded');
+        say('Downloaded. Upload the files on the platform and paste the text.', true);
+      }
       return;
     }
 
-    // Erster Tipp: Caption kopieren (noch im Tipp, sonst verweigert es der Browser), dann laden.
+    // Erster Klick: Text kopieren (noch im Klick, sonst verweigert es der Browser), dann laden.
     copyText(caption(post.text)).then(function () {
+      label(button, 'text copied');
       if (!(post.media || []).some(function (item) { return item.type === 'image' || item.type === 'video'; })) {
-        say('Caption copied. This post has no picture or video.');
+        say('Text copied. This post has no picture or video.');
         return null;
       }
-      say('Caption copied. Loading the media ...', true);
+      say('Text copied. Loading the media ...', true);
       return mediaFiles(post).then(function (loaded) {
         if (!loaded.length) {
-          say('Caption copied. The media is still being processed, try again in a minute.');
+          say('Text copied. The media is still being processed, try again in a minute.');
           return;
         }
-        if (!navigator.canShare || !navigator.canShare({ files: loaded })) {
-          say('Caption copied, but this browser cannot share files. Try it on the phone.', true);
-          return;
+        if (touchDevice() && navigator.canShare && navigator.canShare({ files: loaded })) {
+          label(button, 'share media', loaded);
+          say('Text copied. Tap "share media", pick the app, paste the text.', true);
+        } else {
+          label(button, 'download media', loaded);
+          say('Text copied. Click "download media" to save the files.', true);
         }
-        button.files = loaded;
-        button.textContent = 'share media';
-        say('Caption copied. Tap "share media", pick Instagram, paste the caption.', true);
       });
     }).catch(function (error) {
-      say(error && error.message && error.message !== 'copy failed' ? error.message : 'The caption could not be copied.', true);
+      label(button, 'social');
+      say(error && error.message && error.message !== 'copy failed' ? error.message : 'The text could not be copied.', true);
     });
   }
 
