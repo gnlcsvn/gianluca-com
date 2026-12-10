@@ -47,6 +47,7 @@ def run(*args, check=True):
 def plain(text):
     """Der Text ohne die Zeichen fuer die Form (siehe js/feed.js)."""
     text = re.sub(r'\[([^\]\n]+)\]\((?:https?://|mailto:)[^\s)]+\)', r'\1', text or '')
+    text = re.sub(r'~~([^~\n]+)~~', r'\1', text)
     text = re.sub(r'\*\*([^*\n]+)\*\*', r'\1', text)
     text = re.sub(r'\*([^*\s][^*\n]*)\*', r'\1', text)
     text = re.sub(r'`([^`\n]+)`', r'\1', text)

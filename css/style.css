@@ -140,6 +140,7 @@ a:focus-visible { outline: 1px solid var(--blau); outline-offset: 3px; }
 .post__text li { position: relative; padding-left: 1.3rem; }
 .post__text li::before { content: "-"; position: absolute; left: 0; color: var(--leise); }
 .post__text strong { font-weight: 700; }
+.post__text s { text-decoration-thickness: 1px; }
 .post__text code { font: inherit; background: var(--flaeche); padding: 0.05rem 0.3rem; }
 
 .post__media { display: block; width: 100%; height: auto; margin: 0 0 0.6rem; }

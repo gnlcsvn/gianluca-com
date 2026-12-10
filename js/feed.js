@@ -27,11 +27,11 @@
 
   // ---------- Text ----------
   // Der Text eines Posts ist reiner Text mit ein paar Zeichen fuer die Form:
-  //   **fett**   *kursiv*   `code`   [Linktext](https://...)   https://...
+  //   **fett**   *kursiv*   ~~durchgestrichen~~   `code`   [Linktext](https://...)   https://...
   //   Zeilen mit "> " am Anfang sind ein Zitat, Zeilen mit "- " eine Liste.
   // Daraus werden hier Elemente gebaut. Der Text wird nie als HTML eingesetzt.
 
-  var INLINE = /(\*\*[^*\n]+?\*\*|\*[^*\s][^*\n]*?\*|`[^`\n]+?`|\[[^\]\n]+?\]\((?:https?:\/\/|mailto:)[^\s)]+\)|https?:\/\/[^\s<]+)/;
+  var INLINE = /(~~[^~\n]+?~~|\*\*[^*\n]+?\*\*|\*[^*\s][^*\n]*?\*|`[^`\n]+?`|\[[^\]\n]+?\]\((?:https?:\/\/|mailto:)[^\s)]+\)|https?:\/\/[^\s<]+)/;
 
   function link(url, label) {
     var a = document.createElement('a');
@@ -49,6 +49,10 @@
       if (!part) { continue; }
       if (i % 2 === 0) {
         node.appendChild(document.createTextNode(part));
+      } else if (part.indexOf('~~') === 0) {
+        child = document.createElement('s');
+        fillInline(child, part.slice(2, -2), insideLink);
+        node.appendChild(child);
       } else if (part.indexOf('**') === 0) {
         child = document.createElement('strong');
         fillInline(child, part.slice(2, -2), insideLink);

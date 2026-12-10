@@ -1085,10 +1085,12 @@
   // Die Dateien kommen von der Website, der Post muss also live sein.
 
   // Der Text ohne die Zeichen des Feeds: **fett**, *kursiv*, `code`, [Text](Adresse), "> ".
+  // ~~durchgestrichen~~ wird zu Zeichen mit Strich (U+0336), denn dort gibt es keine Formatierung.
   // Links bleiben nur als Wort stehen; in einer Instagram-Caption waeren sie nicht klickbar.
   function caption(text) {
     var lines = String(text || '').split('\n').map(function (line) {
       return line.replace(/^> /, '')
+        .replace(/~~([^~]+)~~/g, function (all, inner) { return inner.replace(/[^\n]/g, '$&\u0336'); })
         .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/\*([^*\s][^*]*)\*/g, '$1')
