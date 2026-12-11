@@ -181,7 +181,7 @@
     return node;
   }
 
-  // Mehrere Bilder: nebeneinander zum Wischen, darunter Pfeile und ein Zaehler.
+  // Mehrere Bilder: nebeneinander zum Wischen, das naechste schaut herein, darunter Pfeile und ein Zaehler.
   function buildCarousel(items, base, eager) {
     var box = el('div', 'carousel');
     var track = el('div', 'carousel__track');
@@ -189,31 +189,59 @@
     var prev = el('button', 'carousel__step', '←');
     var next = el('button', 'carousel__step', '→');
     var count = el('span', 'carousel__count', '1 / ' + items.length);
-    var first = items[0];
-    var ratio = first.width && first.height ? first.width / first.height : 1;
+    var slides = [];
     var i, slide;
 
-    // Der Rahmen nimmt das Format des ersten Bildes, in Grenzen.
-    ratio = Math.max(0.75, Math.min(2, ratio));
-    track.style.aspectRatio = String(ratio);
+    // Format eines Bildes, in Grenzen.
+    function shape(item) {
+      var r = item.width && item.height ? item.width / item.height : 1;
+      return Math.max(0.75, Math.min(2, r));
+    }
+
+    // Die Hoehe kommt vom ersten Bild bei 88% Breite. Alle Bilder sind so hoch und behalten
+    // ihr Format; ein breites Bild wird breiter als der Rahmen und man wischt durch es hindurch.
+    var frame = shape(items[0]) / 0.88, r;
+    track.style.aspectRatio = String(frame);
     track.tabIndex = 0;
     track.setAttribute('aria-label', items.length + ' pictures, swipe or use the arrows');
 
     for (i = 0; i < items.length; i++) {
       slide = el('div', 'carousel__slide');
+      r = items[i].width && items[i].height ? items[i].width / items[i].height : 1;
+      slide.style.width = (r / frame * 100) + '%';
+      slide.style.height = '100%';
       slide.appendChild(buildVisual(items[i], base, eager && i === 0));
       track.appendChild(slide);
+      slides.push(slide);
     }
 
-    function index() { return Math.round(track.scrollLeft / (track.clientWidth || 1)); }
-    function show() {
-      var at = Math.max(0, Math.min(items.length - 1, index()));
-      count.textContent = (at + 1) + ' / ' + items.length;
-      prev.disabled = at === 0;
-      next.disabled = at === items.length - 1;
+    function start(n) { return slides[n].offsetLeft - slides[0].offsetLeft; }
+    function index() {
+      var best = 0, gap = Infinity, d, n;
+      if (!track.clientWidth) { return 0; }
+      if (track.scrollLeft > 0 && track.scrollLeft >= track.scrollWidth - track.clientWidth - 2) { return slides.length - 1; }
+      for (n = 0; n < slides.length; n++) {
+        d = Math.abs(start(n) - track.scrollLeft);
+        if (d < gap) { gap = d; best = n; }
+      }
+      return best;
     }
+    function show() {
+      var at = index();
+      count.textContent = (at + 1) + ' / ' + items.length;
+      prev.disabled = track.scrollLeft <= 2;
+      // Noch nicht auf der Seite (ohne Breite): weiter ist moeglich.
+      next.disabled = track.clientWidth > 0 && track.scrollLeft >= track.scrollWidth - track.clientWidth - 2;
+    }
+    // Ein Bild, das breiter ist als der Rahmen, wird erst stueckweise gezeigt, dann geht es weiter.
     function go(step) {
-      var left = (index() + step) * track.clientWidth;
+      var at = index(), view = track.clientWidth, now = track.scrollLeft, left, end;
+      if (step > 0) {
+        end = start(at) + slides[at].offsetWidth;
+        left = end > now + view + 2 ? Math.min(end - view, now + view * 0.88) : start(Math.min(slides.length - 1, at + 1));
+      } else {
+        left = now > start(at) + 2 ? Math.max(start(at), now - view * 0.88) : start(Math.max(0, at - 1));
+      }
       if (track.scrollTo) { track.scrollTo({ left: left, behavior: 'smooth' }); }
       else { track.scrollLeft = left; }
     }
@@ -225,7 +253,9 @@
     prev.addEventListener('click', function () { go(-1); });
     next.addEventListener('click', function () { go(1); });
     track.addEventListener('scroll', show);
+    window.addEventListener('resize', show);
     show();
+    setTimeout(show, 0);
 
     bar.appendChild(prev);
     bar.appendChild(count);
