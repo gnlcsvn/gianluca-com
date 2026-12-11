@@ -1,5 +1,6 @@
 // Editor zum Schreiben (/write/). Die Texte liegen in einem eigenen, privaten Repository:
-// je Text ein Ordner <id>/ mit text.md und den Bildern daneben.
+// je Text ein Ordner <id>/ mit text.md und den Bildern daneben, dazu wahlweise eine englische
+// Fassung text.en.md. Hier heisst die deutsche Fassung <id>, die englische <id>.en.
 // Geschrieben wird zuerst in den Speicher dieses Browsers, das geht sofort und ohne Netz.
 // In Schreibpausen geht der Stand als Commit zu GitHub; von dort holt ihn jedes andere Geraet.
 // Das Token liegt nur im Speicher dieses Browsers und geht nur an api.github.com.
@@ -10,6 +11,7 @@
   var API = 'https://api.github.com/repos/gnlcsvn/texte';
   var BRANCH = 'main';
   var FILE = 'text.md';
+  var FILE_EN = 'text.en.md';         // die englische Fassung im selben Ordner
   var TOKEN_KEY = 'feed-token';       // dasselbe Token wie im Feed-Editor
   var STORE = 'write:';               // davor: je Text ein Eintrag im Speicher des Browsers
   var MAX_EDGE = 2000;                // Bilder werden auf diese Kantenlaenge verkleinert
@@ -30,6 +32,7 @@
   var listTools = byId('list-tools');
   var textTools = byId('text-tools');
   var newButton = byId('new');
+  var languageButton = byId('language');
   var forgetButton = byId('forget');
   var fileInput = byId('files');
   var formatTools = byId('format-tools');
@@ -219,7 +222,13 @@
     return next;
   }
 
-  function path(id, name) { return '/contents/' + id + '/' + encodeURIComponent(name || FILE); }
+  // <id> ist die deutsche Fassung, <id>.en die englische. Beide teilen den Ordner und die Bilder.
+  function isEnglish(id) { return /\.en$/.test(id); }
+  function folderOf(id) { return id.replace(/\.en$/, ''); }
+  function fileOf(id) { return isEnglish(id) ? FILE_EN : FILE; }
+  function otherOf(id) { return isEnglish(id) ? folderOf(id) : id + '.en'; }
+
+  function path(id, name) { return '/contents/' + folderOf(id) + '/' + encodeURIComponent(name || fileOf(id)); }
 
   // Den Stand von GitHub holen. Hat sich der Text dort geaendert, wird er uebernommen;
   // ist hier inzwischen auch geschrieben worden, werden beide Fassungen zusammengefuehrt.
@@ -257,7 +266,7 @@
     var sent, body;
     if (!t || !unsaved(t)) { return Promise.resolve(); }
     sent = t.text;
-    body = { message: 'write: ' + titleOf(sent), content: encode(sent), branch: BRANCH };
+    body = { message: 'write: ' + titleOf(sent) + (isEnglish(id) ? ' (en)' : ''), content: encode(sent), branch: BRANCH };
     if (t.sha) { body.sha = t.sha; }
     if (id === openId) { setState('saving ...'); }
     return api('PUT', path(id), body, '', keepalive).then(function (res) {
@@ -465,7 +474,7 @@
   // Bilder laden von selbst, Videos erst auf einen Tipp (sie koennen gross sein).
   function mediaBox(id, alt, src) {
     var box = el('figure', 'write__media');
-    var key = id + '/' + src;
+    var key = folderOf(id) + '/' + src;
     var video = VIDEO.test(src);
 
     function show(url) {
@@ -588,7 +597,7 @@
       chain = chain.then(function () { return prepare(file); }).then((function (number) {
         return function (ready) {
           var name = stamp + (number > 1 ? '-' + number : '') + '.' + ready.ext;
-          fileUrls[id + '/' + name] = window.URL.createObjectURL(ready.blob);
+          fileUrls[folderOf(id) + '/' + name] = window.URL.createObjectURL(ready.blob);
           if (id === openId) { insertMedia(name); }
           return upload(id, name, ready.blob);
         };
@@ -960,7 +969,7 @@
     if (id !== openId || !t) { return; }
     replaceText(t.text);
     if (first) { steps = [{ text: t.text, place: null }]; undone = []; setState('saved'); return; }   // der erste Stand ist der geladene Text, nicht das leere Blatt
-    api('GET', '/commits?path=' + id + '/' + FILE + '&sha=' + BRANCH + '&per_page=1').then(function (list) {
+    api('GET', '/commits?path=' + folderOf(id) + '/' + fileOf(id) + '&sha=' + BRANCH + '&per_page=1').then(function (list) {
       var message = list[0] ? list[0].commit.message.split('\n')[0] : '';
       var label = /^write: /.test(message) || !message ? 'changed on another device' : message;
       showNotice(label + ', ' + when(list[0] ? list[0].commit.committer.date : Date.now()), before);
@@ -1007,7 +1016,7 @@
     var id = openId;
     setMode('history');
     pane.appendChild(el('p', 'posts__note', 'Loading ...'));
-    api('GET', '/commits?path=' + id + '/' + FILE + '&sha=' + BRANCH + '&per_page=60').then(function (list) {
+    api('GET', '/commits?path=' + folderOf(id) + '/' + fileOf(id) + '&sha=' + BRANCH + '&per_page=60').then(function (list) {
       var box = el('div', 'texts');
       var i;
       if (id !== openId || mode !== 'history') { return; }
@@ -1071,7 +1080,7 @@
   // Gespeichert wird der Ausschnitt als neue Datei; das Original bleibt fuer aeltere Fassungen liegen.
   function showCrop(box, part) {
     var id = openId;
-    var key = id + '/' + part.src;
+    var key = folderOf(id) + '/' + part.src;
     var crop = { x: 0, y: 0, w: 1, h: 1 };       // Anteile des Bildes
     var SMALLEST = 0.05;
     var corners = ['nw', 'ne', 'sw', 'se'];
@@ -1127,7 +1136,7 @@
         if (!blob) { say('The picture cannot be cropped.', true); return; }
         if (name === part.src) { name = name.replace('.jpg', '-2.jpg'); }
         fresh = { alt: part.alt, src: name, line: '![' + part.alt + '](' + name + ')' };
-        fileUrls[id + '/' + name] = window.URL.createObjectURL(blob);
+        fileUrls[folderOf(id) + '/' + name] = window.URL.createObjectURL(blob);
         if (id !== openId) { return; }
         setMode('write');
         if (box.parentNode === paper) { paper.replaceChild(mediaBlock(fresh), box); }
@@ -1173,18 +1182,24 @@
 
   // ---------- Liste ----------
 
+  // Ein Eintrag je Text; hat er eine englische Fassung, steht "en" dabei.
   function showList() {
-    var ids = Object.keys(texts);
-    var i, t, item;
-    function age(id) { return Math.max(texts[id].changed || 0, Date.parse(texts[id].date) || 0); }
+    var ids = Object.keys(texts).filter(function (id) { return !isEnglish(id) || !texts[folderOf(id)]; });
+    var i, t, item, other;
+    function age(id) {
+      var o = texts[otherOf(id)];
+      return Math.max(texts[id].changed || 0, Date.parse(texts[id].date) || 0, o ? o.changed || 0 : 0, o ? Date.parse(o.date) || 0 : 0);
+    }
     ids.sort(function (a, b) { return age(b) - age(a) || (a < b ? 1 : -1); });
     listBox.innerHTML = '';
     for (i = 0; i < ids.length; i++) {
       t = texts[ids[i]];
+      other = texts[otherOf(ids[i])];
       item = el('a', 'texts__item');
       item.href = '#' + ids[i];
-      item.appendChild(el('span', 'texts__title', titleOf(t.text)));
-      item.appendChild(el('span', 'texts__meta', (unsaved(t) ? 'not synced, ' : '') + when(age(ids[i]))));
+      item.appendChild(el('span', 'texts__title', titleOf(t.text) || (other ? titleOf(other.text) : '')));
+      item.appendChild(el('span', 'texts__meta', (unsaved(t) || (other && unsaved(other)) ? 'not synced, ' : '') +
+        (isEnglish(ids[i]) ? 'en, ' : other ? 'de + en, ' : '') + when(age(ids[i]))));
       listBox.appendChild(item);
     }
     if (!ids.length) { listBox.appendChild(el('p', 'posts__note', 'No texts yet. Start one with "new".')); }
@@ -1205,7 +1220,7 @@
         jobs = jobs.then(function () {
           return Promise.all([
             api('GET', '/git/blobs/' + sha),
-            api('GET', '/commits?path=' + textId + '/' + FILE + '&sha=' + BRANCH + '&per_page=1')
+            api('GET', '/commits?path=' + folderOf(textId) + '/' + fileOf(textId) + '&sha=' + BRANCH + '&per_page=1')
           ]);
         }).then(function (pair) {
           var content = decode(pair[0].content);
@@ -1218,8 +1233,8 @@
       }
 
       for (i = 0; i < tree.tree.length; i++) {
-        match = /^([^\/]+)\/text\.md$/.exec(tree.tree[i].path);
-        if (match && tree.tree[i].type === 'blob') { found[match[1]] = tree.tree[i].sha; }
+        match = /^([^\/]+)\/text(\.en)?\.md$/.exec(tree.tree[i].path);
+        if (match && tree.tree[i].type === 'blob') { found[match[1] + (match[2] || '')] = tree.tree[i].sha; }
       }
       for (id in found) {
         if (!found.hasOwnProperty(id)) { continue; }
@@ -1268,6 +1283,7 @@
     undone = [];
     lastRecord = 0;
     showFormat();
+    showLanguage();
     count();
     setState(unsaved(texts[id]) ? '' : (texts[id].sha ? 'saved' : ''));
     if (!texts[id].text) { paper.focus(); placeCaret(0, 0); }
@@ -1279,11 +1295,25 @@
     }, POLL);
   }
 
+  // Der Knopf zeigt die andere Fassung: "en" in der deutschen, "de" in der englischen.
+  // Gibt es noch keine englische, legt "en" sie an, als Kopie der deutschen zum Uebersetzen.
+  function showLanguage() {
+    var other = otherOf(openId);
+    languageButton.textContent = isEnglish(openId) ? 'de' : (texts[other] ? 'en' : '+ en');
+    languageButton.title = isEnglish(openId) ? 'German version' : (texts[other] ? 'English version' : 'start an English version (a copy of this text)');
+    if (isEnglish(openId) || texts[other]) { return; }
+    // Hier unbekannt, vielleicht auf einem anderen Geraet angelegt: kurz auf GitHub nachsehen.
+    var id = openId;
+    api('GET', path(other) + '?ref=' + BRANCH).then(function () {
+      if (id === openId && !texts[other]) { languageButton.textContent = 'en'; languageButton.title = 'English version'; }
+    }, function () { /* keine englische Fassung, oder offline */ });
+  }
+
   function route() {
     var id = decodeURIComponent(window.location.hash.slice(1));
     if (openId) { leave(); }
     if (!token) { show('token'); return; }
-    if (id && !/^[\w-]+$/.test(id)) { id = ''; }
+    if (id && !/^[\w-]+(\.en)?$/.test(id)) { id = ''; }
     if (id && !texts[id]) {
       // hier unbekannt: vielleicht liegt er auf GitHub
       texts[id] = { text: '', base: '', sha: '', changed: 0, date: '' };
@@ -1343,15 +1373,48 @@
     var id = openId;
     var t = texts[id];
     var title = titleOf(t.text);
+    var english = isEnglish(id);
     window.clearTimeout(pushTimer);
     setState('deleting ...');
-    queued(function () { return t.sha ? removeFolder(id, title) : null; }).then(function () {
+    queued(function () {
+      if (!t.sha) { return null; }
+      // die englische Fassung allein; die deutsche nimmt den ganzen Ordner mit
+      if (english) { return api('DELETE', path(id), { message: 'write: delete ' + title + ' (en)', sha: t.sha, branch: BRANCH }); }
+      return removeFolder(id, title);
+    }).then(function () {
       forget(id);
+      if (!english) { forget(id + '.en'); }
       openId = '';
       window.clearInterval(pollTimer);
-      window.location.hash = '';
-      say('Deleted.');
+      window.location.hash = english ? folderOf(id) : '';
+      say(english ? 'English version deleted.' : 'Deleted.');
     }, function (error) { setState(''); say(explain(error), true); });
+  });
+
+  languageButton.addEventListener('click', function () {
+    var id = openId;
+    var other = otherOf(id);
+    if (!id) { return; }
+    pushNow(false);
+    if (texts[other] || isEnglish(id)) { window.location.hash = other; return; }
+    // Hier noch unbekannt: erst nachsehen, ob es die englische Fassung auf GitHub schon gibt.
+    // Nur wenn nicht, beginnt sie als Kopie; sonst wuerde die Kopie mit ihr zusammengefuehrt.
+    languageButton.disabled = true;
+    api('GET', path(other) + '?ref=' + BRANCH).then(function () {
+      return { text: '', base: '', sha: '', changed: 0, date: '' };            // kommt beim Oeffnen
+    }, function (error) {
+      if (error.status !== 404) { throw error; }
+      return { text: texts[id].text, base: '', sha: '', changed: Date.now(), date: '' };
+    }).then(function (entry) {
+      languageButton.disabled = false;
+      if (id !== openId) { return; }
+      texts[other] = entry;
+      keep(other);
+      window.location.hash = other;
+    }, function (error) {
+      languageButton.disabled = false;
+      say(error.status ? explain(error) : 'Offline. The English version can be started once online.', true);
+    });
   });
 
   newButton.addEventListener('click', function () {
