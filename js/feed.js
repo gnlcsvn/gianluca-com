@@ -550,10 +550,32 @@
     box.appendChild(track);
     box.appendChild(close);
 
+    // Punkte unten, immer an derselben Stelle: wie viele Bilder, welches gerade.
+    var dots = [], row, dot, shown = -1;
+    if (items.length > 1) {
+      row = el('div', 'viewer__dots');
+      row.setAttribute('aria-hidden', 'true');
+      for (i = 0; i < items.length; i++) {
+        dot = el('span', 'viewer__dot');
+        row.appendChild(dot);
+        dots.push(dot);
+      }
+      box.appendChild(row);
+    }
+    function mark() {
+      var n = track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : at;
+      if (n === shown || !dots.length) { return; }
+      if (shown >= 0) { dots[shown].className = 'viewer__dot'; }
+      dots[n].className = 'viewer__dot viewer__dot--on';
+      shown = n;
+    }
+    track.addEventListener('scroll', mark);
+
     viewer = { box: box, from: from, keys: null };
     document.documentElement.className += ' viewer-open';
     document.body.appendChild(box);
     track.scrollLeft = at * track.clientWidth;
+    mark();
 
     function go(step) {
       var n = Math.round(track.scrollLeft / track.clientWidth) + step;
