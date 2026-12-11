@@ -199,24 +199,12 @@ img.post__media, video.post__media { border-radius: 8px; }
 .viewer__dot--on { background: var(--tinte); }
 
 /* Ein interaktives Stueck im Post (feed.js, buildApp; die App selbst in feed/apps/). Wie ein Bild:
-   gleiche Ecken, im Ruhezustand scrollt man darueber hinweg. Die Bedienung liegt auf dem Bild,
-   deshalb hat sie wie der Zuschnittrahmen feste Farben (Papier und Tinte des Plots). */
+   gleiche Ecken; senkrecht scrollt man darueber hinweg (touch-action: pan-y), seitwaerts greift man es. */
 .post__app { position: relative; margin: 0 0 0.6rem; border-radius: 8px; overflow: hidden; }
 .post__app-poster, .post__app canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
-.post__app canvas { touch-action: pan-y; cursor: pointer; outline: none; }
+.post__app canvas { touch-action: pan-y; cursor: grab; outline: none; }
 .post__app canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--blau); }
-.zf--aktiv canvas { touch-action: none; cursor: grab; }
-.zf__tipp, .zf__zu, .zf__leiste { position: absolute; color: #1b1b1d; background: rgba(251, 250, 247, 0.92); font-size: 0.8rem; }
-.zf__tipp { right: 0.6rem; bottom: 0.6rem; padding: 0.15rem 0.45rem; border-radius: 2px; pointer-events: none; }
-.zf__zu { top: 0.5rem; right: 0.5rem; font: inherit; font-size: 0.8rem; border: 0; border-radius: 2px; padding: 0.35rem 0.6rem; cursor: pointer; }
-.zf__leiste { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; padding: 0.5rem 0.6rem 0.3rem; border-radius: 4px; display: grid; gap: 0.15rem; }
-.zf__ansicht { display: flex; gap: 0.3rem; margin-bottom: 0.2rem; }
-.zf__knopf { font: inherit; font-size: 0.8rem; color: #1b1b1d; background: none; border: 1px solid #29292c; border-radius: 2px; padding: 0.2rem 0.6rem; cursor: pointer; }
-.zf__knopf[aria-pressed="true"] { background: #29292c; color: #fbfaf7; }
-.zf__regler { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 0.5rem; }
-.zf__regler input { grid-column: 1 / -1; width: 100%; margin: 0; height: 28px; accent-color: #2d3c96; }
-.zf__wert { color: #5d5c58; }
-.zf__zu:focus-visible, .zf__knopf:focus-visible { outline: 1px solid #2d3c96; }
+.zf--zieht canvas { cursor: grabbing; }
 
 /* Ton und Dateien */
 .post__audio { margin: 0 0 0.6rem; }

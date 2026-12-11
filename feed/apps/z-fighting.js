@@ -1,9 +1,11 @@
 // z-fighting als Post: die Enneper-Flaeche (Werk 06) kaempft mit ihrer eigenen Kopie um die Tiefe.
 // Der Kern ist aus zf.js des Projekts gnlcsvn/z-fighting uebernommen (Netz, Kopie, Tiefenpuffer
-// mit begrenzter Genauigkeit, 3d- und Plotter-Ansicht), ohne Rahmen, AR und die anderen Formen.
+// mit begrenzter Genauigkeit, 3d- und Plotter-Ansicht), ohne Rahmen, AR, Regler und andere Formen.
 // Der Feed (js/feed.js, buildApp) laedt diese Datei erst, wenn der Post ins Bild kommt, und ruft
-// window.feedApps['z-fighting'](feld) auf. Ruhezustand: die Flaeche dreht sich und wechselt alle
-// 2.4 s zwischen 3d und plotter, man scrollt darueber hinweg. Ein Tipp macht sie bedienbar.
+// window.feedApps['z-fighting'](feld) auf. Die Flaeche dreht sich von selbst und wechselt alle
+// 2.4 s zwischen 3d und plotter. Wie auf der Projektseite greift man sie und dreht sie im Raum:
+// mit der Maus in jede Richtung, mit dem Finger seitwaerts (senkrecht scrollt die Seite weiter,
+// touch-action: pan-y), und wer seitwaerts angefangen hat, kippt sie danach auch nach oben und unten.
 (function () {
   'use strict';
   var PI = Math.PI;
@@ -75,7 +77,7 @@
     kctx = klein.getContext('2d');
     pix = kctx.createImageData(N, N);
     var wmax = new Float64Array(N * N), best = new Float64Array(N * N), team = new Uint8Array(N * N), drei = new Int32Array(N * N);
-    var st = { az: AZ0, el: EL0, kipp: 0.22, hub: 0, modus: '3d', aktiv: false, sichtbar: false, zieh: null };
+    var st = { az: AZ0, el: EL0, kipp: 0.22, hub: 0, modus: '3d', sichtbar: false, zieh: null };
     var KOPIE = null, NORM1 = null, kippAlt = null, hubAlt = null, licht = [0, 0, 1];
     var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
     var lauf = 0, zuletzt = 0, gewechselt = 0, offen = false;
@@ -226,8 +228,8 @@
       var dt = zuletzt ? Math.min(64, t - zuletzt) : 16;
       zuletzt = t;
       if (!st.zieh && !ruhig()) { st.az += 0.006 * dt / 16.67; }
-      // Im Ruhezustand wechselt die Ansicht von selbst, bedient bleibt sie, wie man sie waehlt.
-      if (!st.aktiv && !ruhig() && t - gewechselt > WECHSEL) { gewechselt = t; setzeModus(st.modus === '3d' ? 'plotter' : '3d'); }
+      // Die Ansicht wechselt von selbst, nicht waehrend man die Flaeche haelt.
+      if (!st.zieh && !ruhig() && t - gewechselt > WECHSEL) { gewechselt = t; setzeModus(st.modus === '3d' ? 'plotter' : '3d'); }
       bild();
       lauf = requestAnimationFrame(schritt);
     }
@@ -235,98 +237,39 @@
       if (!lauf && st.sichtbar) { zuletzt = 0; lauf = requestAnimationFrame(schritt); }
     }
 
-    // ---------- Bedienung ----------
+    // ---------- Greifen und drehen ----------
 
-    function el(tag, className, text) {
-      var e = document.createElement(tag);
-      if (className) { e.className = className; }
-      if (text) { e.textContent = text; }
-      return e;
-    }
+    function setzeModus(m) { st.modus = m; bild(); }
 
-    var tipp = el('span', 'zf__tipp', 'try');
-    var leiste = el('div', 'zf__leiste');
-    var ansicht = el('div', 'zf__ansicht');
-    var zu = el('button', 'zf__zu', 'done');
-    var knoepfe = {};
-    ['3d', 'plotter'].forEach(function (m) {
-      var b = el('button', 'zf__knopf', m);
-      b.type = 'button';
-      b.addEventListener('click', function () { setzeModus(m); });
-      knoepfe[m] = b;
-      ansicht.appendChild(b);
-    });
-    zu.type = 'button';
-    leiste.appendChild(ansicht);
-
-    // copy rotated und copy lifted, wie auf der Projektseite
-    [['kipp', 'copy rotated', 0, 0.8, 0.01, function (v) { return v.toFixed(2) + '°'; }],
-      ['hub', 'copy lifted', 0, 100, 1, function (v) { return (HUB * v * v / 1e4 / (2 * GROESSE) * 100).toFixed(1) + ' %'; }]
-    ].forEach(function (r) {
-      var zeile = el('label', 'zf__regler');
-      var name = el('span', 'zf__name', r[1]);
-      var wert = el('span', 'zf__wert');
-      var inp = el('input');
-      inp.type = 'range'; inp.min = r[2]; inp.max = r[3]; inp.step = r[4]; inp.value = st[r[0]];
-      function zeige() { var t = r[5](st[r[0]]); wert.textContent = t; inp.setAttribute('aria-valuetext', t); }
-      inp.addEventListener('input', function () { st[r[0]] = parseFloat(inp.value); zeige(); bild(); });
-      zeige();
-      zeile.appendChild(name);
-      zeile.appendChild(wert);
-      zeile.appendChild(inp);
-      leiste.appendChild(zeile);
-    });
-
-    function setzeModus(m) {
-      st.modus = m;
-      knoepfe['3d'].setAttribute('aria-pressed', m === '3d' ? 'true' : 'false');
-      knoepfe.plotter.setAttribute('aria-pressed', m === 'plotter' ? 'true' : 'false');
-      bild();
-    }
-
-    function aktiv(an) {
-      st.aktiv = an;
-      box.className = an ? 'post__app zf zf--aktiv' : 'post__app zf';
-      leiste.hidden = !an;
-      zu.hidden = !an;
-      tipp.hidden = an;
-      cv.setAttribute('aria-label', an ? 'z-fighting, drag to turn the surface' : 'z-fighting, tap to try it');
-      if (an) { gewechselt = performance.now(); zu.focus({ preventScroll: true }); }
-    }
-
-    zu.addEventListener('click', function (e) { e.stopPropagation(); aktiv(false); cv.focus({ preventScroll: true }); });
-
-    // Ruhezustand: ein Tipp (ohne Ziehen) macht bedienbar; ueber den Post hinweg scrollt man normal.
-    // Bedienbar: Ziehen auf der Flaeche dreht sie (touch-action: none nur dann, in style.css).
     cv.addEventListener('pointerdown', function (e) {
       if (e.button) { return; }
-      st.zieh = { x: e.clientX, y: e.clientY, az: st.az, el: st.el, weit: false };
-      if (st.aktiv && cv.setPointerCapture) { cv.setPointerCapture(e.pointerId); }
+      st.zieh = { x: e.clientX, y: e.clientY, az: st.az, el: st.el };
+      box.className = 'post__app zf zf--zieht';
+      if (cv.setPointerCapture) { cv.setPointerCapture(e.pointerId); }
     });
     cv.addEventListener('pointermove', function (e) {
       var z = st.zieh, k;
       if (!z) { return; }
-      if (Math.abs(e.clientX - z.x) + Math.abs(e.clientY - z.y) > 6) { z.weit = true; }
-      if (!st.aktiv) { return; }
       k = 3.2 / cv.clientWidth;
       st.az = z.az - (e.clientX - z.x) * k;
       st.el = Math.max(-1.45, Math.min(1.45, z.el + (e.clientY - z.y) * k));
       bild();
     });
+    // Nach dem Loslassen dreht sie weiter; die Ansicht wechselt erst wieder nach einer Pause.
     function los() {
-      var z = st.zieh;
+      if (!st.zieh) { return; }
       st.zieh = null;
-      if (z && !z.weit && !st.aktiv) { aktiv(true); }
+      gewechselt = performance.now();
+      box.className = 'post__app zf';
     }
     cv.addEventListener('pointerup', los);
-    cv.addEventListener('pointercancel', function () { st.zieh = null; });
+    cv.addEventListener('pointercancel', los);   // der Finger ging senkrecht: die Seite scrollt
     cv.tabIndex = 0;
     cv.setAttribute('role', 'img');
+    cv.setAttribute('aria-label', 'z-fighting: an Enneper surface and its copy fighting for the same depth. Drag or use the arrow keys to turn it.');
     cv.addEventListener('keydown', function (e) {
       var d = { ArrowLeft: [0.05, 0], ArrowRight: [-0.05, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[e.key];
-      if ((e.key === 'Enter' || e.key === ' ') && !st.aktiv) { e.preventDefault(); aktiv(true); return; }
-      if (e.key === 'Escape' && st.aktiv) { aktiv(false); return; }
-      if (!d || !st.aktiv) { return; }
+      if (!d) { return; }
       e.preventDefault();
       st.az += d[0]; st.el = Math.max(-1.45, Math.min(1.45, st.el + d[1])); bild();
     });
@@ -334,16 +277,11 @@
     box.innerHTML = '';
     box.className = 'post__app zf';
     box.appendChild(cv);
-    box.appendChild(tipp);
-    box.appendChild(zu);
-    box.appendChild(leiste);
-    aktiv(false);
-    setzeModus('3d');
 
-    // Nur rechnen, solange der Post zu sehen ist; wer wegscrollt, beendet die Bedienung.
+    // Nur rechnen, solange der Post zu sehen ist.
     new IntersectionObserver(function (es) {
       st.sichtbar = es[0].isIntersecting;
-      if (st.sichtbar) { weiter(); } else if (st.aktiv) { aktiv(false); }
+      if (st.sichtbar) { weiter(); }
     }, { rootMargin: '50px' }).observe(box);
     if (window.ResizeObserver) { new ResizeObserver(groesse).observe(cv); }
     groesse();
