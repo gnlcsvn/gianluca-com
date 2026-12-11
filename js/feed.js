@@ -509,32 +509,104 @@
   }
 
   // ---------- Vollbild: ein Tipp auf ein Bild zeigt die Bilder des Posts einzeln ----------
+  //
+  // Wie bei X: das angetippte Bild fliegt von seinem Platz im Feed in die Mitte, der Grund
+  // blendet ein. Seitlich wischt man von Bild zu Bild (rastet ein), Punkte unten zeigen wo.
+  // Nach oben oder unten ziehen (Finger oder Maus) laesst das Bild dem Zeiger folgen und den
+  // Grund durchsichtig werden; weit oder schnell genug geschlossen. Beim Schliessen springt
+  // das Karussell im Feed auf das zuletzt gesehene Bild und das Bild fliegt dorthin zurueck.
 
   var viewer = null;        // das offene Vollbild, sonst null
   var swallowPop = false;   // das Zurueck, das nur das Vollbild schloss, laedt den Feed nicht neu
+  var FLY = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 0.3s ease';
+  var FADE = 'opacity 0.3s ease';
 
-  function closeViewer() {
-    if (!viewer) { return; }
-    release(viewer.box);
-    document.removeEventListener('keydown', viewer.keys);
-    document.body.removeChild(viewer.box);
-    document.documentElement.className = document.documentElement.className.replace(/\s*viewer-open/g, '');
-    if (viewer.from && viewer.from.focus) { viewer.from.focus({ preventScroll: true }); }
-    viewer = null;
+  // Verschiebung und Massstab, die ein Element mit dem Rechteck "from" so zeigen, als laege
+  // es im Rechteck "to" (beide wie getBoundingClientRect).
+  function flight(from, to) {
+    var s = to.width / (from.width || 1);
+    return 'translate(' + (to.left + to.width / 2 - from.left - from.width / 2) + 'px,' +
+      (to.top + to.height / 2 - from.top - from.height / 2) + 'px) scale(' + s + ')';
   }
 
-  // Schliessen ueber Knopf, Escape oder Tipp daneben: ueber das Zurueck des Browsers,
+  function onScreen(rect) {
+    return rect.width > 0 && rect.bottom > 0 && rect.top < window.innerHeight &&
+      rect.right > 0 && rect.left < window.innerWidth;
+  }
+
+  // Das Bild im Feed, das zum n-ten Bild des Posts gehoert. Im Karussell wird es zuerst ganz
+  // ins Bild gerueckt, damit das Bild beim Schliessen an die richtige Stelle zurueckfliegt.
+  function feedMedia(article, n) {
+    var node = article ? article.querySelector('[data-at="' + n + '"]') : null;
+    var track = node && node.parentNode && node.parentNode.parentNode;
+    var slide, first, left;
+    if (node && track && /\bcarousel__track\b/.test(track.className)) {
+      slide = node.parentNode;
+      first = track.firstChild;
+      left = slide.offsetLeft - first.offsetLeft;
+      if (left < track.scrollLeft || left + slide.offsetWidth > track.scrollLeft + track.clientWidth) {
+        track.scrollLeft = Math.min(left, track.scrollWidth - track.clientWidth);
+      }
+    }
+    return node;
+  }
+
+  function closeViewer() {
+    var v = viewer, media, from, start, end;
+    if (!v || v.closing) { return; }
+    v.closing = true;
+    document.removeEventListener('keydown', v.keys);
+    window.removeEventListener('resize', v.layout);
+    from = feedMedia(v.article, v.index());
+    if (v.source && v.source !== from) { v.source.style.visibility = ''; }
+    media = v.media[v.index()];
+
+    function finish() {
+      if (!v.box.parentNode) { return; }
+      release(v.box);
+      document.body.removeChild(v.box);
+      document.documentElement.className = document.documentElement.className.replace(/\s*viewer-open/g, '');
+      if (from) {
+        from.style.visibility = '';
+        if (from.focus) { from.focus({ preventScroll: true }); }
+      }
+      viewer = null;
+    }
+
+    end = from ? from.getBoundingClientRect() : null;
+    if (still || !media || !end || !onScreen(end)) {
+      if (from) { from.style.visibility = ''; }
+      v.box.style.transition = still ? 'none' : FADE;
+      v.box.style.opacity = '0';
+      window.setTimeout(finish, still ? 0 : 300);
+      return;
+    }
+    // zurueck an den Platz im Feed: vom jetzigen Stand aus (auch mitten im Ziehen)
+    from.style.visibility = 'hidden';
+    start = v.rest(media);
+    media.style.transition = FLY;
+    v.ground.style.transition = FADE;
+    v.chrome.forEach(function (node) { node.style.transition = FADE; node.style.opacity = '0'; });
+    media.style.transform = flight(start, end);
+    media.style.borderRadius = (8 / (end.width / (start.width || 1))) + 'px';
+    v.ground.style.opacity = '0';
+    window.setTimeout(finish, 320);
+  }
+
+  // Schliessen ueber Knopf, Escape, Tipp daneben oder Ziehen: ueber das Zurueck des Browsers,
   // damit auch die Zurueck-Geste des Handys das Vollbild schliesst.
   function leaveViewer() {
     if (window.history.state && window.history.state.viewer) { window.history.back(); }
     else { closeViewer(); }
   }
 
-  function openViewer(items, at, from) {
+  function openViewer(items, at, source, article) {
     var box = el('div', 'viewer');
+    var ground = el('div', 'viewer__ground');
     var track = el('div', 'viewer__track');
     var close = el('button', 'viewer__close', 'close');
-    var i, slide, node;
+    var media = [], dots = [], row = null, shown = -1;
+    var i, slide, node, dot, start, target, home;
 
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
@@ -546,12 +618,11 @@
       node.className = 'viewer__media';
       slide.appendChild(node);
       track.appendChild(slide);
+      media.push(node);
     }
+    box.appendChild(ground);
     box.appendChild(track);
     box.appendChild(close);
-
-    // Punkte unten, immer an derselben Stelle: wie viele Bilder, welches gerade.
-    var dots = [], row, dot, shown = -1;
     if (items.length > 1) {
       row = el('div', 'viewer__dots');
       row.setAttribute('aria-hidden', 'true');
@@ -562,25 +633,81 @@
       }
       box.appendChild(row);
     }
-    function mark() {
+
+    function index() {
       var n = track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : at;
+      return Math.max(0, Math.min(items.length - 1, n));
+    }
+    function mark() {
+      var n = index();
       if (n === shown || !dots.length) { return; }
       if (shown >= 0) { dots[shown].className = 'viewer__dot'; }
       dots[n].className = 'viewer__dot viewer__dot--on';
       shown = n;
     }
-    track.addEventListener('scroll', mark);
+    // Jedes Bild bekommt seine Groesse ausgerechnet: so gross wie moeglich, ganz zu sehen.
+    // So steht sein Platz fest, bevor es geladen ist, und das Hineinfliegen trifft genau.
+    function layout() {
+      var cs = window.getComputedStyle(track.firstChild);
+      var w = track.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      var h = track.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      var n = index(), k, r, iw, ih;
+      for (k = 0; k < items.length; k++) {
+        r = items[k].width && items[k].height ? items[k].width / items[k].height : 1;
+        iw = Math.min(w, h * r);
+        ih = iw / r;
+        media[k].style.width = Math.round(iw) + 'px';
+        media[k].style.height = Math.round(ih) + 'px';
+      }
+      track.scrollLeft = n * track.clientWidth;
+    }
+    // das Rechteck eines Bildes ohne Verschiebung (sein Platz im Vollbild)
+    function rest(node) {
+      var keep = node.style.transform, keepT = node.style.transition, rect;
+      node.style.transition = 'none';
+      node.style.transform = 'none';
+      rect = node.getBoundingClientRect();
+      node.style.transform = keep;
+      void node.offsetWidth;
+      node.style.transition = keepT;
+      return rect;
+    }
 
-    viewer = { box: box, from: from, keys: null };
+    viewer = {
+      box: box, ground: ground, media: media, chrome: row ? [close, row] : [close],
+      source: source, article: article, index: index, rest: rest, layout: null, keys: null, closing: false
+    };
     document.documentElement.className += ' viewer-open';
     document.body.appendChild(box);
+    layout();
     track.scrollLeft = at * track.clientWidth;
     mark();
+    track.addEventListener('scroll', mark);
+    viewer.layout = layout;
+    window.addEventListener('resize', layout);
+
+    // Hineinfliegen: das Bild startet genau ueber seinem Platz im Feed.
+    start = source.getBoundingClientRect();
+    target = media[at];
+    if (!still && onScreen(start)) {
+      source.style.visibility = 'hidden';
+      ground.style.opacity = '0';
+      viewer.chrome.forEach(function (n) { n.style.opacity = '0'; });
+      home = rest(target);
+      target.style.transform = flight(home, start);
+      target.style.borderRadius = (8 / (start.width / (home.width || 1))) + 'px';
+      void target.offsetWidth;
+      target.style.transition = FLY;
+      ground.style.transition = FADE;
+      target.style.transform = '';
+      target.style.borderRadius = '';
+      ground.style.opacity = '';
+      viewer.chrome.forEach(function (n) { n.style.transition = FADE; n.style.opacity = ''; });
+    }
 
     function go(step) {
-      var n = Math.round(track.scrollLeft / track.clientWidth) + step;
-      n = Math.max(0, Math.min(items.length - 1, n));
-      track.scrollTo({ left: n * track.clientWidth, behavior: 'smooth' });
+      var n = Math.max(0, Math.min(items.length - 1, index() + step));
+      track.scrollTo({ left: n * track.clientWidth, behavior: still ? 'auto' : 'smooth' });
     }
     viewer.keys = function (e) {
       if (e.key === 'Escape') { e.preventDefault(); leaveViewer(); }
@@ -593,60 +720,101 @@
     track.addEventListener('click', function (e) {
       if (e.target.className === 'viewer__slide') { leaveViewer(); }
     });
-    viewerDrag(track, items.length);
+    viewerGestures(track, items.length);
     window.history.pushState({ viewer: true }, '', window.location.href);
     close.focus({ preventScroll: true });
   }
 
-  // Mit der Maus: ziehen, beim Loslassen rastet das naechste oder vorige Bild ein.
-  function viewerDrag(track, count) {
-    var down = false, moved = false, x0 = 0, left0 = 0, lastX = 0, lastT = 0, speed = 0;
+  // Gesten im Vollbild. Seitlich: mit dem Finger scrollt der Browser selbst (touch-action
+  // pan-x), mit der Maus wird gezogen und beim Loslassen rastet das naechste Bild ein.
+  // Nach oben oder unten, mit Finger oder Maus: das Bild folgt, wird etwas kleiner, der Grund
+  // wird durchsichtig; beim Loslassen weit oder schnell genug: schliessen, sonst zurueck.
+  function viewerGestures(track, count) {
+    var g = null;   // die laufende Geste
+    var justMoved = false;
+    var DECIDE = 8; // so viele Pixel, bis feststeht, ob seitlich oder senkrecht
+
+    function now() { return window.performance && performance.now ? performance.now() : Date.now(); }
+
     track.addEventListener('dragstart', function (e) { e.preventDefault(); });
     track.addEventListener('pointerdown', function (e) {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.tagName === 'VIDEO') { return; }
-      down = true; moved = false; speed = 0;
-      x0 = lastX = e.clientX; left0 = track.scrollLeft; lastT = Date.now();
+      if (!viewer || viewer.closing || !e.isPrimary || e.button !== 0 || e.target.tagName === 'VIDEO') { return; }
+      g = { id: e.pointerId, mouse: e.pointerType === 'mouse', x0: e.clientX, y0: e.clientY,
+        left0: track.scrollLeft, mode: '', lastY: e.clientY, lastX: e.clientX, lastT: now(), vy: 0, vx: 0, moved: false };
     });
     track.addEventListener('pointermove', function (e) {
-      var t;
-      if (!down) { return; }
-      if (!moved && Math.abs(e.clientX - x0) < 4) { return; }
-      if (!moved) {
-        moved = true;
-        track.style.scrollSnapType = 'none';
-        track.className = 'viewer__track viewer__track--drag';
+      var dx, dy, t, media, h, p;
+      if (!g || e.pointerId !== g.id || !viewer || viewer.closing) { return; }
+      dx = e.clientX - g.x0;
+      dy = e.clientY - g.y0;
+      if (!g.mode) {
+        if (Math.abs(dx) < DECIDE && Math.abs(dy) < DECIDE) { return; }
+        g.mode = Math.abs(dy) > Math.abs(dx) ? 'v' : 'h';
+        if (g.mode === 'h' && !g.mouse) { g = null; return; }   // der Browser scrollt selbst
+        g.moved = true;
         if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
+        if (g.mode === 'h') {
+          track.style.scrollSnapType = 'none';
+          track.className = 'viewer__track viewer__track--drag';
+        } else {
+          g.media = viewer.media[viewer.index()];
+          g.media.style.transition = 'none';
+          viewer.ground.style.transition = 'none';
+          viewer.chrome.forEach(function (n) { n.style.transition = FADE; n.style.opacity = '0'; });
+        }
       }
-      t = Date.now();
-      speed = (e.clientX - lastX) / Math.max(1, t - lastT);
-      lastX = e.clientX; lastT = t;
-      track.scrollLeft = left0 - (e.clientX - x0);
+      t = now();
+      g.vx = (e.clientX - g.lastX) / Math.max(1, t - g.lastT);
+      g.vy = (e.clientY - g.lastY) / Math.max(1, t - g.lastT);
+      g.lastX = e.clientX; g.lastY = e.clientY; g.lastT = t;
+      if (g.mode === 'h') { track.scrollLeft = g.left0 - dx; return; }
+      media = g.media;
+      h = window.innerHeight || 1;
+      p = Math.min(1, Math.abs(dy) / (h * 0.5));
+      media.style.transform = 'translate(' + (dx * 0.6) + 'px,' + dy + 'px) scale(' + (1 - p * 0.25) + ')';
+      viewer.ground.style.opacity = String(1 - p * 0.9);
+      e.preventDefault();
     });
-    function release() {
-      var w = track.clientWidth, n;
-      if (!down) { return; }
-      down = false;
-      track.className = 'viewer__track';
-      if (!moved) { return; }
-      n = Math.round(left0 / w);
-      if (Date.now() - lastT > 100) { speed = 0; }
-      if (track.scrollLeft - left0 > w * 0.2 || speed < -0.4) { n += 1; }
-      else if (left0 - track.scrollLeft > w * 0.2 || speed > 0.4) { n -= 1; }
-      n = Math.max(0, Math.min(count - 1, n));
-      track.scrollTo({ left: n * w, behavior: 'smooth' });
-      window.setTimeout(function () { track.style.scrollSnapType = ''; }, 450);
+    function release(e) {
+      var w, n, dy, gesture = g;
+      if (!gesture || (e && e.pointerId !== gesture.id)) { return; }
+      g = null;
+      if (!gesture.mode || !viewer || viewer.closing) { return; }
+      justMoved = true;
+      window.setTimeout(function () { justMoved = false; }, 0);
+      if (now() - gesture.lastT > 100) { gesture.vx = 0; gesture.vy = 0; }
+      if (gesture.mode === 'h') {
+        w = track.clientWidth;
+        track.className = 'viewer__track';
+        n = Math.round(gesture.left0 / w);
+        if (track.scrollLeft - gesture.left0 > w * 0.2 || gesture.vx < -0.4) { n += 1; }
+        else if (gesture.left0 - track.scrollLeft > w * 0.2 || gesture.vx > 0.4) { n -= 1; }
+        n = Math.max(0, Math.min(count - 1, n));
+        track.scrollTo({ left: n * w, behavior: 'smooth' });
+        window.setTimeout(function () { track.style.scrollSnapType = ''; }, 450);
+        return;
+      }
+      dy = gesture.lastY - gesture.y0;
+      if (Math.abs(dy) > 110 || Math.abs(gesture.vy) > 0.6) { leaveViewer(); return; }
+      // nicht weit genug: zurueckfedern
+      gesture.media.style.transition = FLY;
+      gesture.media.style.transform = '';
+      viewer.ground.style.transition = FADE;
+      viewer.ground.style.opacity = '';
+      viewer.chrome.forEach(function (n) { n.style.opacity = ''; });
     }
     track.addEventListener('pointerup', release);
     track.addEventListener('pointercancel', release);
+    // nach einer Geste kein Klick (der sonst neben dem Bild schliessen wuerde)
     track.addEventListener('click', function (e) {
-      if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+      if (justMoved) { e.preventDefault(); e.stopPropagation(); justMoved = false; }
     }, true);
   }
 
   container.className += ' posts--viewer';
   container.addEventListener('click', function (e) {
     var node = e.target, article, post, items = [], i, at;
-    if (node.tagName !== 'IMG' || !/\bpost__media\b/.test(node.className)) { return; }
+    if (node.tagName !== 'IMG' || !/\bpost__media\b/.test(node.className) || viewer) { return; }
     article = node.closest ? node.closest('.post') : null;
     post = article ? find(article.id) : null;
     if (!post) { return; }
@@ -655,7 +823,7 @@
     }
     at = parseInt(node.getAttribute('data-at'), 10) || 0;
     e.preventDefault();
-    openViewer(items, Math.min(at, items.length - 1), node);
+    openViewer(items, Math.min(at, items.length - 1), node, article);
   });
 
   // Das Zurueck des Browsers schliesst zuerst das Vollbild.
