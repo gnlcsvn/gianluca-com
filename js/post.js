@@ -10,6 +10,7 @@
   var FILE = FEED + 'posts.json';
   var TOKEN_KEY = 'feed-token';
   var MAX_EDGE = 2000;                // Bilder werden auf diese Kantenlaenge verkleinert
+  var SMALL = 1080;                   // ... und bekommen fuer den Feed eine Fassung in dieser Breite
   var MAX_FILE = 50 * 1024 * 1024;    // groessere Dateien lehnt der Editor ab
   // Die Fassung dieses Editors: die Nummer hinter v= am eigenen <script>.
   var VERSION = ((document.currentScript && document.currentScript.src || '').match(/[?&]v=(\w+)/) || [])[1] || '';
@@ -487,8 +488,19 @@
         context.fillRect(0, 0, width, height);
         context.drawImage(img, 0, 0, width, height);
         canvas.toBlob(function (blob) {
+          var small, h;
           if (!blob) { resolve(asFile(item)); return; }
-          resolve({ type: 'image', ext: 'jpg', blob: blob, width: width, height: height });
+          if (width <= SMALL) { resolve({ type: 'image', ext: 'jpg', blob: blob, width: width, height: height }); return; }
+          // Die kleine Fassung fuer den Feed (srcset in js/feed.js); das Original bleibt
+          // fuer das Vollbild, die Link-Vorschau und "social".
+          h = Math.round(height * SMALL / width);
+          small = document.createElement('canvas');
+          small.width = SMALL;
+          small.height = h;
+          small.getContext('2d').drawImage(canvas, 0, 0, SMALL, h);
+          small.toBlob(function (little) {
+            resolve({ type: 'image', ext: 'jpg', blob: blob, width: width, height: height, small: little });
+          }, 'image/jpeg', 0.85);
         }, 'image/jpeg', 0.85);
       };
       // Ein Bildformat, das dieser Browser nicht oeffnen kann: als Datei anhaengen.
@@ -592,12 +604,14 @@
           return toBase64(ready.blob).then(function (data) {
             return upload(data, function (part) { say(label + ', ' + Math.round(part * 100) + ' % ...'); }, 3);
           }).then(function (blob) {
-            if (!ready.poster) { return { sha: blob.sha }; }
-            return toBase64(ready.poster)
+            // Vorschaubild eines Videos oder kleine Fassung eines Bildes: eine zweite Datei.
+            var extra = ready.poster || ready.small;
+            if (!extra) { return { sha: blob.sha }; }
+            return toBase64(extra)
               .then(function (data) { return upload(data, function () {}, 3); })
-              .then(function (poster) { return { sha: blob.sha, poster: poster.sha }; });
+              .then(function (two) { return { sha: blob.sha, extra: two.sha }; });
           }).then(function (shas) {
-            item.done = { ready: ready, sha: shas.sha, poster: shas.poster };
+            item.done = { ready: ready, sha: shas.sha, poster: ready.poster ? shas.extra : null, small: ready.small ? shas.extra : null };
             return item.done;
           });
         });
@@ -628,6 +642,10 @@
             entry.poster = 'media/' + stem + '-poster.jpg';
             fresh[entry.poster] = URL.createObjectURL(ready.poster);
             sent.entries.push({ path: FEED + entry.poster, mode: '100644', type: 'blob', sha: one.poster });
+          }
+          if (one.small) {
+            entry.small = 'media/' + stem + '-1080.jpg';
+            sent.entries.push({ path: FEED + entry.small, mode: '100644', type: 'blob', sha: one.small });
           }
         });
         return parkVideos(sent.parked).then(function () { return sent; });
@@ -746,6 +764,7 @@
     // Ein Video, das noch umgerechnet wird, liegt noch nicht im Feed und kann nicht wegfallen.
     if (!item.processing) { entries.push({ path: FEED + item.src, mode: '100644', type: 'blob', sha: null }); }
     if (item.poster) { entries.push({ path: FEED + item.poster, mode: '100644', type: 'blob', sha: null }); }
+    if (item.small) { entries.push({ path: FEED + item.small, mode: '100644', type: 'blob', sha: null }); }
   }
 
   function saveEdit() {
@@ -1015,6 +1034,8 @@
       poster = (media[i].getAttribute('poster') || '').replace('../feed/', '');
       if (fresh[poster]) { media[i].poster = fresh[poster]; }
       if (!fresh[src]) { continue; }
+      // bis die Website neu gebaut ist: die Datei vom Geraet, ohne die kleine Fassung
+      media[i].removeAttribute('srcset');
       if (media[i].hasAttribute('href')) { media[i].href = fresh[src]; } else { media[i].src = fresh[src]; }
     }
     syncStart = since && !isNaN(Date.parse(since)) ? Math.min(Date.now(), Date.parse(since)) : Date.now();

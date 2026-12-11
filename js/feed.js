@@ -154,7 +154,17 @@
     watcher.observe(video);
   }
 
-  function buildVisual(item, base, eager) {
+  // Breite, in der ein Bild im Feed steht: die Spalte (.posts, 34rem) oder, auf schmalen
+  // Bildschirmen, die Breite abzueglich des Rands von body (2 x 1.25rem). f ist der Anteil
+  // daran (ein Bild im Karussell kann schmaler oder breiter sein als die Spalte).
+  function column(f) {
+    f = f.toFixed(3);
+    return '(max-width: 36.5rem) calc((100vw - 2.5rem) * ' + f + '), calc(34rem * ' + f + ')';
+  }
+
+  // sizes: wie breit das Bild angezeigt wird. Hat ein Bild eine kleine Fassung ("small",
+  // 1080 px breit, fuer den Feed), waehlt der Browser zwischen ihr und dem Original.
+  function buildVisual(item, base, eager, sizes) {
     var node;
     if (item.type === 'video') {
       // Videos laufen stumm und in Schleife, sobald sie im Bild sind (siehe watch).
@@ -173,6 +183,10 @@
       node.alt = item.alt || '';
       if (eager) { node.setAttribute('fetchpriority', 'high'); }
       else { node.loading = 'lazy'; node.decoding = 'async'; }
+      if (item.small && item.width > 1080) {
+        node.srcset = base + item.small + ' 1080w, ' + base + item.src + ' ' + item.width + 'w';
+        node.sizes = sizes || '100vw';
+      }
     }
     if (item.width && item.height) {
       node.width = item.width;
@@ -210,7 +224,7 @@
     for (i = 0; i < items.length; i++) {
       slide = el('div', 'carousel__slide');
       slide.style.width = (ratio(items[i]) / frame * 100) + '%';
-      node = slide.appendChild(buildVisual(items[i], base, eager && i === 0));
+      node = slide.appendChild(buildVisual(items[i], base, eager && i === 0, column(ratio(items[i]) / frame)));
       node.setAttribute('data-at', String(i));
       if (!(items[i].width && items[i].height)) { fit(slide, node); }
       track.appendChild(slide);
@@ -343,7 +357,7 @@
     for (i = 0; i < media.length; i++) {
       if (media[i].type === 'image' || media[i].type === 'video') { visual.push(media[i]); }
     }
-    if (visual.length === 1) { article.appendChild(buildVisual(visual[0], base, eager)).setAttribute('data-at', '0'); }
+    if (visual.length === 1) { article.appendChild(buildVisual(visual[0], base, eager, column(1))).setAttribute('data-at', '0'); }
     if (visual.length > 1) { article.appendChild(buildCarousel(visual, base, eager)); }
     for (i = 0; i < visual.length; i++) {
       // Das Video wird gerade auf GitHub kleingerechnet: bis dahin steht nur das Vorschaubild.
@@ -681,6 +695,14 @@
     else { closeViewer(); }
   }
 
+  // Das Vollbild laedt oft eine groessere Fassung als der Feed. Bis sie da ist, liegt die schon
+  // geladene aus dem Feed darunter: so fliegt beim Oeffnen sofort ein Bild und keine leere Flaeche.
+  function placeholder(node, from) {
+    if (node.tagName !== 'IMG' || !from || !from.complete || !from.currentSrc || from.currentSrc === node.currentSrc) { return; }
+    node.style.backgroundImage = 'url("' + from.currentSrc + '")';
+    node.addEventListener('load', function () { node.style.backgroundImage = ''; });
+  }
+
   function openViewer(items, at, source, article) {
     var box = el('div', 'viewer');
     var ground = el('div', 'viewer__ground');
@@ -697,6 +719,7 @@
       slide = el('div', 'viewer__slide');
       node = buildVisual(items[i], FEED, i === at);
       node.className = 'viewer__media';
+      placeholder(node, article && article.querySelector('[data-at="' + i + '"]'));
       slide.appendChild(node);
       track.appendChild(slide);
       media.push(node);

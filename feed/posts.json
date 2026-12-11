@@ -9,13 +9,15 @@
           "type": "image",
           "src": "media/20261211-211409-2.jpg",
           "width": 2000,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261211-211409-2-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261211-211409-3.jpg",
           "width": 2000,
-          "height": 805
+          "height": 805,
+          "small": "media/20261211-211409-3-1080.jpg"
         }
       ],
       "edited": "2026-12-11T23:36:37+01:00"
@@ -82,7 +84,8 @@
           "type": "image",
           "src": "media/20261203-135227-1.jpg",
           "width": 2000,
-          "height": 1500
+          "height": 1500,
+          "small": "media/20261203-135227-1-1080.jpg"
         }
       ]
     },
@@ -109,13 +112,15 @@
           "type": "image",
           "src": "media/20261128-003125-1.jpg",
           "width": 2000,
-          "height": 1414
+          "height": 1414,
+          "small": "media/20261128-003125-1-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261128-003125-2.jpg",
           "width": 2000,
-          "height": 1500
+          "height": 1500,
+          "small": "media/20261128-003125-2-1080.jpg"
         }
       ],
       "edited": "2026-11-28T11:59:09+01:00"
@@ -129,31 +134,36 @@
           "type": "image",
           "src": "media/20261127-194911-1.jpg",
           "width": 2000,
-          "height": 1597
+          "height": 1597,
+          "small": "media/20261127-194911-1-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261127-194911-2.jpg",
           "width": 2000,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261127-194911-2-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261127-194911-3.jpg",
           "width": 2000,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261127-194911-3-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261127-194911-4.jpg",
           "width": 1539,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261127-194911-4-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261127-194911-5.jpg",
           "width": 2000,
-          "height": 1125
+          "height": 1125,
+          "small": "media/20261127-194911-5-1080.jpg"
         }
       ],
       "edited": "2026-11-27T19:50:51+01:00"
@@ -167,13 +177,15 @@
           "type": "image",
           "src": "media/20261125-132912-2.jpg",
           "width": 1254,
-          "height": 1254
+          "height": 1254,
+          "small": "media/20261125-132912-2-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261125-132912-3.jpg",
           "width": 1536,
-          "height": 1024
+          "height": 1024,
+          "small": "media/20261125-132912-3-1080.jpg"
         },
         {
           "type": "image",
@@ -185,7 +197,8 @@
           "type": "image",
           "src": "media/20261125-132912-4.jpg",
           "width": 1199,
-          "height": 1312
+          "height": 1312,
+          "small": "media/20261125-132912-4-1080.jpg"
         }
       ],
       "edited": "2026-11-25T13:43:57+01:00"
@@ -205,7 +218,8 @@
           "type": "image",
           "src": "media/20261122-170939-2.jpg",
           "width": 1500,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261122-170939-2-1080.jpg"
         },
         {
           "type": "video",
@@ -218,7 +232,8 @@
           "type": "image",
           "src": "media/20261122-170939-1.jpg",
           "width": 1500,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261122-170939-1-1080.jpg"
         }
       ],
       "edited": "2026-11-24T20:57:03+01:00"
@@ -232,7 +247,8 @@
           "type": "image",
           "src": "media/20261121-150436-2.jpg",
           "width": 1500,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261121-150436-2-1080.jpg"
         }
       ],
       "edited": "2026-11-21T15:15:20+01:00"
@@ -246,19 +262,22 @@
           "type": "image",
           "src": "media/20261121-130258-2.jpg",
           "width": 1780,
-          "height": 1780
+          "height": 1780,
+          "small": "media/20261121-130258-2-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261121-130258-1.jpg",
           "width": 1500,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261121-130258-1-1080.jpg"
         },
         {
           "type": "image",
           "src": "media/20261121-130258-3.jpg",
           "width": 1432,
-          "height": 2000
+          "height": 2000,
+          "small": "media/20261121-130258-3-1080.jpg"
         }
       ]
     },

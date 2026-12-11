@@ -184,7 +184,7 @@ img.post__media, video.post__media { border-radius: 8px; }
   scroll-snap-align: center; scroll-snap-stop: always;
 }
 /* Breite und Hoehe setzt feed.js (so gross wie moeglich, ganz zu sehen); will-change nur waehrend einer Bewegung */
-.viewer__media { display: block; flex: none; object-fit: contain; }
+.viewer__media { display: block; flex: none; object-fit: contain; background-size: 100% 100%; }   /* Platzhalter: placeholder() in feed.js */
 .viewer__close {
   position: absolute; top: calc(env(safe-area-inset-top) + 0.6rem); right: calc(env(safe-area-inset-right) + 0.6rem);
   font: inherit; color: var(--tinte); background: none; border: 0; padding: 0.5rem 0.6rem; cursor: pointer;
