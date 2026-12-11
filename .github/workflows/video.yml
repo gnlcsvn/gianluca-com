@@ -1,4 +1,5 @@
-# Laeuft nach jeder Aenderung an feed/posts.json und tut zwei Dinge:
+# Laeuft nach jeder Aenderung an feed/posts.json, post/version.txt oder .github/share.py
+# und tut zwei Dinge:
 # 1. rechnet neue Videos klein (.github/video.py),
 # 2. baut fuer jeden Post eine eigene Seite mit Vorschaubild fuer Messenger (.github/share.py).
 #
@@ -13,7 +14,9 @@ name: video
 on:
   push:
     branches: [main]
-    paths: ['feed/posts.json']
+    # Der eigene Push dieser Action aendert nur feed/media/, feed/posts.json und feed/p/;
+    # Pushes mit dem GITHUB_TOKEN starten ohnehin keinen neuen Lauf.
+    paths: ['feed/posts.json', 'post/version.txt', '.github/share.py']
   workflow_dispatch:
 
 # Immer nur ein Lauf zur Zeit, weitere warten.

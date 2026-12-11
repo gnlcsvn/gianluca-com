@@ -132,15 +132,17 @@
 
   // Ein Video spielt, solange es gut zur Haelfte zu sehen ist, und haelt sonst an.
   // Wer im System "Bewegung reduzieren" gewaehlt hat, startet Videos selbst.
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Die Einstellung wird jedes Mal neu gelesen, sie kann sich bei offener Seite aendern.
+  var motion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function still() { return !!(motion && motion.matches); }
   var watcher = null;
   function watch(video) {
-    if (still || !window.IntersectionObserver) { return; }
+    if (still() || !window.IntersectionObserver) { return; }
     if (!watcher) {
       watcher = new IntersectionObserver(function (entries) {
         var i, playing;
         for (i = 0; i < entries.length; i++) {
-          if (entries[i].intersectionRatio >= 0.6) {
+          if (entries[i].intersectionRatio >= 0.6 && !still()) {
             playing = entries[i].target.play();
             if (playing && playing.catch) { playing.catch(function () { /* der Browser will einen Tipp */ }); }
           } else {
@@ -169,7 +171,8 @@
     } else {
       node = document.createElement('img');
       node.alt = item.alt || '';
-      if (!eager) { node.loading = 'lazy'; }
+      if (eager) { node.setAttribute('fetchpriority', 'high'); }
+      else { node.loading = 'lazy'; node.decoding = 'async'; }
     }
     if (item.width && item.height) {
       node.width = item.width;
@@ -185,27 +188,31 @@
   function buildCarousel(items, base, eager) {
     var box = el('div', 'carousel');
     var track = el('div', 'carousel__track');
-    var i, r, slide;
+    var i, slide, node;
 
-    // Format eines Bildes, in Grenzen.
-    function shape(item) {
-      var q = item.width && item.height ? item.width / item.height : 1;
-      return Math.max(0.75, Math.min(2, q));
+    function ratio(item) { return item.width && item.height ? item.width / item.height : 1; }
+    // Ohne Masse in posts.json: die Breite, sobald das Bild oder Video sein Format kennt.
+    function fit(slide, node) {
+      node.addEventListener(node.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', function () {
+        var w = node.naturalWidth || node.videoWidth, h = node.naturalHeight || node.videoHeight;
+        if (w && h) { slide.style.width = (w / h / frame * 100) + '%'; }
+      });
     }
 
-    // Die Hoehe kommt vom ersten Bild bei 88% Breite. Alle Bilder sind so hoch und behalten
-    // ihr Format; ein breites Bild wird breiter als der Rahmen und man wischt durch es hindurch.
-    var frame = shape(items[0]) / 0.88;
+    // Die Hoehe kommt vom ersten Bild bei 88% Breite (sein Format auf 0.75 bis 2 begrenzt).
+    // Alle Bilder sind so hoch und behalten ihr Format; ein breites Bild wird breiter als der
+    // Rahmen und man wischt durch es hindurch.
+    var frame = Math.max(0.75, Math.min(2, ratio(items[0]))) / 0.88;
     track.style.aspectRatio = String(frame);
     track.tabIndex = 0;
-    track.setAttribute('aria-label', items.length + ' pictures, swipe, drag or scroll sideways');
+    track.setAttribute('aria-label', items.length + ' items, swipe, drag or scroll sideways');
 
     for (i = 0; i < items.length; i++) {
       slide = el('div', 'carousel__slide');
-      r = items[i].width && items[i].height ? items[i].width / items[i].height : 1;
-      slide.style.width = (r / frame * 100) + '%';
-      slide.style.height = '100%';
-      slide.appendChild(buildVisual(items[i], base, eager && i === 0)).setAttribute('data-at', String(i));
+      slide.style.width = (ratio(items[i]) / frame * 100) + '%';
+      node = slide.appendChild(buildVisual(items[i], base, eager && i === 0));
+      node.setAttribute('data-at', String(i));
+      if (!(items[i].width && items[i].height)) { fit(slide, node); }
       track.appendChild(slide);
     }
 
@@ -214,23 +221,43 @@
     return box;
   }
 
+  // Geschwindigkeit eines Zeigers in px/ms, gemittelt ueber die letzten gut 80 ms.
+  // Wer vor dem Loslassen still haelt, hat die Geschwindigkeit 0.
+  function pace() {
+    var s = [];
+    return {
+      add: function (x, y) {
+        var t = performance.now();
+        s.push([x, y, t]);
+        while (s.length > 2 && t - s[1][2] > 80) { s.shift(); }
+      },
+      get: function () {
+        var a = s[0], b = s[s.length - 1], dt;
+        if (!b || performance.now() - b[2] > 100) { return [0, 0]; }
+        dt = Math.max(1, b[2] - a[2]);
+        return [(b[0] - a[0]) / dt, (b[1] - a[1]) / dt];
+      }
+    };
+  }
+
   // Mit der Maus: den Streifen ziehen, beim Loslassen gleitet er etwas nach.
   // Finger und Trackpad scrollen ohnehin selbst; hier geht es nur um die Maus.
   function dragScroll(track) {
-    var down = false, moved = false, lastX = 0, lastT = 0, speed = 0, glide = 0;
+    var down = false, moved = false, lastX = 0, speed = null, glide = 0;
 
-    function now() { return window.performance && performance.now ? performance.now() : Date.now(); }
     function stopGlide() { if (glide) { cancelAnimationFrame(glide); glide = 0; } }
 
     track.addEventListener('dragstart', function (e) { e.preventDefault(); });
     track.addEventListener('pointerdown', function (e) {
       if (e.pointerType !== 'mouse' || e.button !== 0) { return; }
       stopGlide();
-      down = true; moved = false; speed = 0;
-      lastX = e.clientX; lastT = now();
+      down = true; moved = false;
+      lastX = e.clientX;
+      speed = pace();
+      speed.add(e.clientX, 0);
     });
     track.addEventListener('pointermove', function (e) {
-      var dx, t;
+      var dx;
       if (!down) { return; }
       dx = e.clientX - lastX;
       if (!moved && Math.abs(dx) < 4) { return; }
@@ -239,30 +266,32 @@
         track.classList.add('carousel__track--drag');
         if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
       }
-      t = now();
       track.scrollLeft -= dx;
-      speed = dx / Math.max(1, t - lastT);
-      lastX = e.clientX; lastT = t;
+      speed.add(e.clientX, 0);
+      lastX = e.clientX;
       e.preventDefault();
     });
-    function release(e) {
-      var v;
+    // Nachgleiten: gleich lang bei 60 und 120 Bildern pro Sekunde.
+    function letGo() {
+      var v, last;
       if (!down) { return; }
       down = false;
       track.classList.remove('carousel__track--drag');
-      if (!moved) { return; }
-      if (now() - lastT > 80) { speed = 0; }
-      v = speed * 16;
-      function step() {
-        v *= 0.92;
-        if (Math.abs(v) < 0.5) { glide = 0; return; }
-        track.scrollLeft -= v;
+      if (!moved || still()) { return; }
+      v = speed.get()[0];
+      last = performance.now();
+      function step(t) {
+        var dt = Math.min(50, Math.max(0, t - last));
+        last = t;
+        track.scrollLeft -= v * dt;
+        v *= Math.pow(0.92, dt / 16.67);
+        if (Math.abs(v) < 0.03) { glide = 0; return; }
         glide = requestAnimationFrame(step);
       }
       glide = requestAnimationFrame(step);
     }
-    track.addEventListener('pointerup', release);
-    track.addEventListener('pointercancel', release);
+    track.addEventListener('pointerup', letGo);
+    track.addEventListener('pointercancel', letGo);
     // Nach dem Ziehen kein Klick (etwa auf ein Video).
     track.addEventListener('click', function (e) {
       if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
@@ -497,12 +526,14 @@
       }
       container.insertBefore(back, container.firstChild);
       if (post) { addShare(container.querySelector('.post')); }
+      openable();
       if (!ONLY) { window.scrollTo(0, 0); }
       return;
     }
     render(container, all, FEED);
     articles = container.querySelectorAll('.post');
     for (i = 0; i < articles.length; i++) { addShare(articles[i]); addMore(articles[i]); }
+    openable();
     // zurueck aus der Einzelansicht: wieder an die Stelle des Posts
     target = from ? document.getElementById(from) : null;
     if (target) { target.scrollIntoView(); }
@@ -517,9 +548,11 @@
   // das Karussell im Feed auf das zuletzt gesehene Bild und das Bild fliegt dorthin zurueck.
 
   var viewer = null;        // das offene Vollbild, sonst null
-  var swallowPop = false;   // das Zurueck, das nur das Vollbild schloss, laedt den Feed nicht neu
-  var FLY = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 0.3s ease';
-  var FADE = 'opacity 0.3s ease';
+  var EASE = ' cubic-bezier(0.2, 0.8, 0.2, 1)';
+  var FLY = 'transform 0.3s' + EASE + ', border-radius 0.3s ease';
+  var FADE_IN = 'opacity 0.3s ease';
+  var FADE_OUT = 'opacity 0.2s' + EASE;   // der Grund ist weg, bevor das Bild landet
+  var QUICK = 'opacity 0.15s ease';       // Knopf und Punkte
 
   // Verschiebung und Massstab, die ein Element mit dem Rechteck "from" so zeigen, als laege
   // es im Rechteck "to" (beide wie getBoundingClientRect).
@@ -532,6 +565,29 @@
   function onScreen(rect) {
     return rect.width > 0 && rect.bottom > 0 && rect.top < window.innerHeight &&
       rect.right > 0 && rect.left < window.innerWidth;
+  }
+
+  // Das Rechteck eines Bildes im Vollbild ohne Verschiebung: es steht mittig im Innenraum
+  // seiner Seite, offsetWidth und offsetHeight sehen keine Verschiebung. Ein laufender
+  // Uebergang wird dabei nicht angefasst.
+  function rest(node) {
+    var s = node.parentNode.getBoundingClientRect(), cs = window.getComputedStyle(node.parentNode);
+    var pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
+    var pt = parseFloat(cs.paddingTop), pb = parseFloat(cs.paddingBottom);
+    var w = node.offsetWidth, h = node.offsetHeight;
+    return { left: s.left + pl + (s.width - pl - pr - w) / 2, top: s.top + pt + (s.height - pt - pb - h) / 2, width: w, height: h };
+  }
+
+  // done, sobald der Uebergang von prop an node fertig ist, spaetestens nach 400 ms.
+  function after(node, prop, done) {
+    var timer = window.setTimeout(end, 400);
+    function end(e) {
+      if (e && (e.target !== node || e.propertyName !== prop)) { return; }
+      window.clearTimeout(timer);
+      node.removeEventListener('transitionend', end);
+      done();
+    }
+    node.addEventListener('transitionend', end);
   }
 
   // Das Bild im Feed, das zum n-ten Bild des Posts gehoert. Im Karussell wird es zuerst ganz
@@ -551,51 +607,76 @@
     return node;
   }
 
+  // Solange das Vollbild offen ist, ist die Seite dahinter stumm (inert, kein Fokus) und
+  // ihre Videos halten an. Danach beobachtet watch sie wieder.
+  function behind(v, on) {
+    var kids = document.body.children, videos = container.querySelectorAll('video'), i;
+    for (i = 0; i < kids.length; i++) { if (kids[i] !== v.box) { kids[i].inert = on; } }
+    for (i = 0; i < videos.length; i++) {
+      if (on) {
+        if (watcher) { watcher.unobserve(videos[i]); }
+        videos[i].pause();
+      } else if (watcher) {
+        watcher.observe(videos[i]);
+      }
+    }
+  }
+
   function closeViewer() {
     var v = viewer, media, from, start, end;
     if (!v || v.closing) { return; }
     v.closing = true;
+    v.drag = false;
     document.removeEventListener('keydown', v.keys);
     window.removeEventListener('resize', v.layout);
-    from = feedMedia(v.article, v.index());
-    if (v.source && v.source !== from) { v.source.style.visibility = ''; }
-    media = v.media[v.index()];
+    from = feedMedia(v.article, v.at);
+    if (v.source !== from) { v.source.style.visibility = ''; }
+    media = v.media[v.at];
 
     function finish() {
+      var back = v.focus;
       if (!v.box.parentNode) { return; }
       release(v.box);
       document.body.removeChild(v.box);
       document.documentElement.className = document.documentElement.className.replace(/\s*viewer-open/g, '');
-      if (from) {
-        from.style.visibility = '';
-        if (from.focus) { from.focus({ preventScroll: true }); }
+      document.documentElement.style.paddingRight = '';
+      behind(v, false);
+      if (from) { from.style.visibility = ''; }
+      // der Fokus kehrt dorthin zurueck, wo er beim Oeffnen war
+      if (!back || back === document.body || !document.contains(back)) {
+        back = from && from.tabIndex >= 0 ? from : v.article.querySelector('.carousel__track, .post__date');
       }
+      if (back && back.focus) { back.focus({ preventScroll: true }); }
       viewer = null;
     }
 
     end = from ? from.getBoundingClientRect() : null;
-    if (still || !media || !end || !onScreen(end)) {
+    if (still() || !end || !onScreen(end)) {
       if (from) { from.style.visibility = ''; }
-      v.box.style.transition = still ? 'none' : FADE;
+      if (still()) { finish(); return; }
+      v.box.style.transition = FADE_OUT;
       v.box.style.opacity = '0';
-      window.setTimeout(finish, still ? 0 : 300);
+      after(v.box, 'opacity', finish);
       return;
     }
-    // zurueck an den Platz im Feed: vom jetzigen Stand aus (auch mitten im Ziehen)
+    // zurueck an den Platz im Feed: vom jetzigen Stand aus (auch mitten im Ziehen oder Hineinfliegen)
     from.style.visibility = 'hidden';
-    start = v.rest(media);
+    start = rest(media);
+    media.style.willChange = 'transform';
     media.style.transition = FLY;
-    v.ground.style.transition = FADE;
-    v.chrome.forEach(function (node) { node.style.transition = FADE; node.style.opacity = '0'; });
+    v.ground.style.transition = FADE_OUT;
+    v.chrome.forEach(function (node) { node.style.transition = QUICK; node.style.opacity = '0'; });
     media.style.transform = flight(start, end);
     media.style.borderRadius = (8 / (end.width / (start.width || 1))) + 'px';
     v.ground.style.opacity = '0';
-    window.setTimeout(finish, 320);
+    after(media, 'transform', finish);
   }
 
   // Schliessen ueber Knopf, Escape, Tipp daneben oder Ziehen: ueber das Zurueck des Browsers,
-  // damit auch die Zurueck-Geste des Handys das Vollbild schliesst.
+  // damit auch die Zurueck-Geste des Handys das Vollbild schliesst. Nur einmal.
   function leaveViewer() {
+    if (!viewer || viewer.closing || viewer.leaving) { return; }
+    viewer.leaving = true;
     if (window.history.state && window.history.state.viewer) { window.history.back(); }
     else { closeViewer(); }
   }
@@ -605,12 +686,12 @@
     var ground = el('div', 'viewer__ground');
     var track = el('div', 'viewer__track');
     var close = el('button', 'viewer__close', 'close');
-    var media = [], dots = [], row = null, shown = -1;
-    var i, slide, node, dot, start, target, home;
+    var media = [], dots = [], row = null, shown = -1, started = false;
+    var v, i, slide, node, dot, start, target, home, gap;
 
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-label', items.length > 1 ? items.length + ' pictures' : 'picture');
+    box.setAttribute('aria-label', items.length > 1 ? items.length + ' items' : 'picture');
     close.type = 'button';
     for (i = 0; i < items.length; i++) {
       slide = el('div', 'viewer__slide');
@@ -634,16 +715,20 @@
       box.appendChild(row);
     }
 
-    function index() {
-      var n = track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : at;
-      return Math.max(0, Math.min(items.length - 1, n));
-    }
+    // welches Bild zu sehen ist (v.at), aus der Scrollposition
     function mark() {
-      var n = index();
-      if (n === shown || !dots.length) { return; }
+      var n = track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : v.at;
+      v.at = Math.max(0, Math.min(items.length - 1, n));
+      if (v.at === shown || !dots.length) { return; }
       if (shown >= 0) { dots[shown].className = 'viewer__dot'; }
-      dots[n].className = 'viewer__dot viewer__dot--on';
-      shown = n;
+      dots[v.at].className = 'viewer__dot viewer__dot--on';
+      shown = v.at;
+    }
+    // Format eines Bildes: aus posts.json, sonst vom geladenen Bild im Feed.
+    function ratio(k) {
+      var f = article.querySelector('[data-at="' + k + '"]') || {}, w = items[k].width, h = items[k].height;
+      if (!(w && h)) { w = f.naturalWidth || f.videoWidth; h = f.naturalHeight || f.videoHeight; }
+      return w && h ? w / h : 1;
     }
     // Jedes Bild bekommt seine Groesse ausgerechnet: so gross wie moeglich, ganz zu sehen.
     // So steht sein Platz fest, bevor es geladen ist, und das Hineinfliegen trifft genau.
@@ -651,70 +736,71 @@
       var cs = window.getComputedStyle(track.firstChild);
       var w = track.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       var h = track.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-      var n = index(), k, r, iw, ih;
+      var k, r, iw;
       for (k = 0; k < items.length; k++) {
-        r = items[k].width && items[k].height ? items[k].width / items[k].height : 1;
+        r = ratio(k);
         iw = Math.min(w, h * r);
-        ih = iw / r;
         media[k].style.width = Math.round(iw) + 'px';
-        media[k].style.height = Math.round(ih) + 'px';
+        media[k].style.height = Math.round(iw / r) + 'px';
       }
-      track.scrollLeft = n * track.clientWidth;
+      track.scrollLeft = v.at * track.clientWidth;
     }
-    // das Rechteck eines Bildes ohne Verschiebung (sein Platz im Vollbild)
-    function rest(node) {
-      var keep = node.style.transform, keepT = node.style.transition, rect;
-      node.style.transition = 'none';
-      node.style.transform = 'none';
-      rect = node.getBoundingClientRect();
-      node.style.transform = keep;
-      void node.offsetWidth;
-      node.style.transition = keepT;
-      return rect;
-    }
-
-    viewer = {
-      box: box, ground: ground, media: media, chrome: row ? [close, row] : [close],
-      source: source, article: article, index: index, rest: rest, layout: null, keys: null, closing: false
-    };
-    document.documentElement.className += ' viewer-open';
-    document.body.appendChild(box);
-    layout();
-    track.scrollLeft = at * track.clientWidth;
-    mark();
-    track.addEventListener('scroll', mark);
-    viewer.layout = layout;
-    window.addEventListener('resize', layout);
-
-    // Hineinfliegen: das Bild startet genau ueber seinem Platz im Feed.
-    start = source.getBoundingClientRect();
-    target = media[at];
-    if (!still && onScreen(start)) {
-      source.style.visibility = 'hidden';
-      ground.style.opacity = '0';
-      viewer.chrome.forEach(function (n) { n.style.opacity = '0'; });
-      home = rest(target);
-      target.style.transform = flight(home, start);
-      target.style.borderRadius = (8 / (start.width / (home.width || 1))) + 'px';
-      void target.offsetWidth;
-      target.style.transition = FLY;
-      ground.style.transition = FADE;
-      target.style.transform = '';
-      target.style.borderRadius = '';
-      ground.style.opacity = '';
-      viewer.chrome.forEach(function (n) { n.style.transition = FADE; n.style.opacity = ''; });
-    }
-
     function go(step) {
-      var n = Math.max(0, Math.min(items.length - 1, index() + step));
-      track.scrollTo({ left: n * track.clientWidth, behavior: still ? 'auto' : 'smooth' });
+      var n = Math.max(0, Math.min(items.length - 1, v.at + step));
+      track.scrollTo({ left: n * track.clientWidth, behavior: still() ? 'auto' : 'smooth' });
     }
-    viewer.keys = function (e) {
+    function keys(e) {
       if (e.key === 'Escape') { e.preventDefault(); leaveViewer(); }
       if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+      if (e.key === 'Tab') { e.preventDefault(); close.focus(); }   // der Fokus bleibt im Vollbild
+    }
+    // Hineinfliegen, sobald das Bild entschluesselt ist (hoechstens 100 ms warten):
+    // bis dahin liegt es unsichtbar genau ueber seinem Platz im Feed.
+    function fly() {
+      if (started || v.closing || v.drag) { return; }
+      started = true;
+      source.style.visibility = 'hidden';
+      target.style.willChange = 'transform';
+      void target.offsetWidth;
+      target.style.transition = FLY;
+      ground.style.transition = FADE_IN;
+      target.style.transform = '';
+      target.style.borderRadius = '';
+      ground.style.opacity = '';
+      v.chrome.forEach(function (n) { n.style.transition = FADE_IN; n.style.opacity = ''; });
+      after(target, 'transform', function () { if (!v.drag) { target.style.willChange = ''; } });
+    }
+
+    v = viewer = {
+      box: box, ground: ground, media: media, chrome: row ? [close, row] : [close],
+      source: source, article: article, at: at, layout: layout, keys: keys,
+      focus: document.activeElement, closing: false, leaving: false, drag: false
     };
-    document.addEventListener('keydown', viewer.keys);
+    // ohne den Rollbalken der Seite wuerde sie breiter: der Platz bleibt frei
+    gap = window.innerWidth - document.documentElement.clientWidth;
+    document.documentElement.className += ' viewer-open';
+    if (gap > 0) { document.documentElement.style.paddingRight = gap + 'px'; }
+    document.body.appendChild(box);
+    behind(v, true);
+    layout();
+    mark();
+    track.addEventListener('scroll', mark);
+    window.addEventListener('resize', layout);
+
+    start = source.getBoundingClientRect();
+    target = media[at];
+    if (!still() && onScreen(start)) {
+      ground.style.opacity = '0';
+      v.chrome.forEach(function (n) { n.style.opacity = '0'; });
+      home = rest(target);
+      target.style.transform = flight(home, start);
+      target.style.borderRadius = (8 / (start.width / (home.width || 1))) + 'px';
+      if (target.decode) { target.decode().then(fly, fly); }
+      window.setTimeout(fly, 100);
+    }
+
+    document.addEventListener('keydown', keys);
     close.addEventListener('click', leaveViewer);
     // ein Tipp neben das Bild schliesst
     track.addEventListener('click', function (e) {
@@ -729,93 +815,114 @@
   // pan-x), mit der Maus wird gezogen und beim Loslassen rastet das naechste Bild ein.
   // Nach oben oder unten, mit Finger oder Maus: das Bild folgt, wird etwas kleiner, der Grund
   // wird durchsichtig; beim Loslassen weit oder schnell genug: schliessen, sonst zurueck.
+  // Auf einem Video gehoert der untere Rand (seine Bedienelemente) dem Video.
   function viewerGestures(track, count) {
     var g = null;   // die laufende Geste
     var justMoved = false;
     var DECIDE = 8; // so viele Pixel, bis feststeht, ob seitlich oder senkrecht
 
-    function now() { return window.performance && performance.now ? performance.now() : Date.now(); }
-
     track.addEventListener('dragstart', function (e) { e.preventDefault(); });
     track.addEventListener('pointerdown', function (e) {
-      if (!viewer || viewer.closing || !e.isPrimary || e.button !== 0 || e.target.tagName === 'VIDEO') { return; }
+      if (!viewer || viewer.closing || !e.isPrimary || e.button !== 0) { return; }
+      if (e.target.tagName === 'VIDEO' && e.clientY > e.target.getBoundingClientRect().bottom - 56) { return; }
       g = { id: e.pointerId, mouse: e.pointerType === 'mouse', x0: e.clientX, y0: e.clientY,
-        left0: track.scrollLeft, mode: '', lastY: e.clientY, lastX: e.clientX, lastT: now(), vy: 0, vx: 0, moved: false };
+        left0: track.scrollLeft, mode: '', dy: 0, pace: pace() };
+      g.pace.add(e.clientX, e.clientY);
     });
     track.addEventListener('pointermove', function (e) {
-      var dx, dy, t, media, h, p;
+      var dx, dy, h, p;
       if (!g || e.pointerId !== g.id || !viewer || viewer.closing) { return; }
       dx = e.clientX - g.x0;
       dy = e.clientY - g.y0;
+      g.pace.add(e.clientX, e.clientY);
       if (!g.mode) {
         if (Math.abs(dx) < DECIDE && Math.abs(dy) < DECIDE) { return; }
         g.mode = Math.abs(dy) > Math.abs(dx) ? 'v' : 'h';
         if (g.mode === 'h' && !g.mouse) { g = null; return; }   // der Browser scrollt selbst
-        g.moved = true;
         if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
         if (g.mode === 'h') {
           track.style.scrollSnapType = 'none';
           track.className = 'viewer__track viewer__track--drag';
         } else {
-          g.media = viewer.media[viewer.index()];
+          viewer.drag = true;
+          g.media = viewer.media[viewer.at];
           g.media.style.transition = 'none';
+          g.media.style.willChange = 'transform';
           viewer.ground.style.transition = 'none';
-          viewer.chrome.forEach(function (n) { n.style.transition = FADE; n.style.opacity = '0'; });
+          viewer.chrome.forEach(function (n) { n.style.transition = QUICK; n.style.opacity = '0'; });
         }
       }
-      t = now();
-      g.vx = (e.clientX - g.lastX) / Math.max(1, t - g.lastT);
-      g.vy = (e.clientY - g.lastY) / Math.max(1, t - g.lastT);
-      g.lastX = e.clientX; g.lastY = e.clientY; g.lastT = t;
       if (g.mode === 'h') { track.scrollLeft = g.left0 - dx; return; }
-      media = g.media;
+      // das Bild folgt dem Zeiger, der Grund ist bei gut einem Drittel der Hoehe fast weg
+      g.dy = dy;
       h = window.innerHeight || 1;
       p = Math.min(1, Math.abs(dy) / (h * 0.5));
-      media.style.transform = 'translate(' + (dx * 0.6) + 'px,' + dy + 'px) scale(' + (1 - p * 0.25) + ')';
-      viewer.ground.style.opacity = String(1 - p * 0.9);
+      g.media.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + (1 - p * 0.25) + ')';
+      viewer.ground.style.opacity = String(1 - Math.min(1, Math.abs(dy) / (h * 0.35)) * 0.9);
       e.preventDefault();
     });
-    function release(e) {
-      var w, n, dy, gesture = g;
+    function letGo(e) {
+      var gesture = g, speed, w, n, dir, media;
       if (!gesture || (e && e.pointerId !== gesture.id)) { return; }
       g = null;
       if (!gesture.mode || !viewer || viewer.closing) { return; }
       justMoved = true;
       window.setTimeout(function () { justMoved = false; }, 0);
-      if (now() - gesture.lastT > 100) { gesture.vx = 0; gesture.vy = 0; }
+      speed = gesture.pace.get();
       if (gesture.mode === 'h') {
         w = track.clientWidth;
         track.className = 'viewer__track';
         n = Math.round(gesture.left0 / w);
-        if (track.scrollLeft - gesture.left0 > w * 0.2 || gesture.vx < -0.4) { n += 1; }
-        else if (gesture.left0 - track.scrollLeft > w * 0.2 || gesture.vx > 0.4) { n -= 1; }
+        if (track.scrollLeft - gesture.left0 > w * 0.2 || speed[0] < -0.4) { n += 1; }
+        else if (gesture.left0 - track.scrollLeft > w * 0.2 || speed[0] > 0.4) { n -= 1; }
         n = Math.max(0, Math.min(count - 1, n));
-        track.scrollTo({ left: n * w, behavior: 'smooth' });
+        track.scrollTo({ left: n * w, behavior: still() ? 'auto' : 'smooth' });
         window.setTimeout(function () { track.style.scrollSnapType = ''; }, 450);
         return;
       }
-      dy = gesture.lastY - gesture.y0;
-      if (Math.abs(dy) > 110 || Math.abs(gesture.vy) > 0.6) { leaveViewer(); return; }
-      // nicht weit genug: zurueckfedern
-      gesture.media.style.transition = FLY;
-      gesture.media.style.transform = '';
-      viewer.ground.style.transition = FADE;
+      viewer.drag = false;
+      // weit genug und nicht zurueckgeschnellt, oder schnell zum Rand hin: schliessen
+      dir = gesture.dy > 0 ? 1 : -1;
+      if ((Math.abs(gesture.dy) > Math.max(100, window.innerHeight * 0.12) && speed[1] * dir > -0.2) ||
+          speed[1] * dir > 0.5) {
+        leaveViewer();
+        return;
+      }
+      // sonst zurueckfedern
+      media = gesture.media;
+      media.style.transition = still() ? 'none' : 'transform 0.25s' + EASE;
+      media.style.transform = '';
+      viewer.ground.style.transition = still() ? 'none' : 'opacity 0.25s' + EASE;
       viewer.ground.style.opacity = '';
       viewer.chrome.forEach(function (n) { n.style.opacity = ''; });
+      after(media, 'transform', function () { if (!viewer || !viewer.drag) { media.style.willChange = ''; } });
     }
-    track.addEventListener('pointerup', release);
-    track.addEventListener('pointercancel', release);
+    track.addEventListener('pointerup', letGo);
+    track.addEventListener('pointercancel', letGo);
     // nach einer Geste kein Klick (der sonst neben dem Bild schliessen wuerde)
     track.addEventListener('click', function (e) {
       if (justMoved) { e.preventDefault(); e.stopPropagation(); justMoved = false; }
     }, true);
   }
 
+  // Bilder im Feed lassen sich auch mit der Tastatur oeffnen (Enter oder Leertaste).
+  function openable() {
+    var pics = container.querySelectorAll('img.post__media'), i, count;
+    for (i = 0; i < pics.length; i++) {
+      count = pics[i].closest('.post').querySelectorAll('[data-at]').length;
+      pics[i].tabIndex = 0;
+      pics[i].setAttribute('role', 'button');
+      pics[i].setAttribute('aria-label', 'open picture ' + (Number(pics[i].getAttribute('data-at')) + 1) + ' of ' + count);
+    }
+  }
+
+  function isPicture(node) { return node.tagName === 'IMG' && /\bpost__media\b/.test(node.className); }
+
   container.className += ' posts--viewer';
   container.addEventListener('click', function (e) {
     var node = e.target, article, post, items = [], i, at;
-    if (node.tagName !== 'IMG' || !/\bpost__media\b/.test(node.className) || viewer) { return; }
-    article = node.closest ? node.closest('.post') : null;
+    if (!isPicture(node) || viewer) { return; }
+    article = node.closest('.post');
     post = article ? find(article.id) : null;
     if (!post) { return; }
     for (i = 0; i < (post.media || []).length; i++) {
@@ -825,19 +932,16 @@
     e.preventDefault();
     openViewer(items, Math.min(at, items.length - 1), node, article);
   });
-
-  // Das Zurueck des Browsers schliesst zuerst das Vollbild.
-  window.addEventListener('popstate', function () {
-    if (viewer) { closeViewer(); swallowPop = true; }
+  container.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && isPicture(e.target)) { e.preventDefault(); e.target.click(); }
   });
 
-  if (!ONLY) {
-    window.addEventListener('hashchange', function () { show(''); });
-    window.addEventListener('popstate', function () {
-      if (swallowPop) { swallowPop = false; return; }
-      show('');
-    });
-  }
+  // Das Zurueck des Browsers schliesst zuerst das Vollbild; sonst zeigt die Seite, was zur
+  // Adresse gehoert (auch nach einem Tipp auf das Datum, das ist ebenfalls ein popstate).
+  window.addEventListener('popstate', function () {
+    if (viewer && !viewer.closing) { closeViewer(); return; }
+    if (!ONLY) { show(''); }
+  });
 
   fetch(FEED + 'posts.json', { cache: 'no-cache' })
     .then(function (res) {

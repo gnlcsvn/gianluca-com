@@ -8,7 +8,8 @@ Deshalb bekommt jeder Post aus feed/posts.json eine feste Seite
     feed/p/<id>/preview.jpg    das Vorschaubild, 1200 x 630, klein genug fuer WhatsApp
 
 Seiten von geloeschten Posts fallen weg. Laeuft in .github/workflows/video.yml nach
-jeder Aenderung an posts.json; lokal zum Ansehen: python3 .github/share.py --local
+jeder Aenderung an posts.json, post/version.txt oder diesem Skript; lokal zum Ansehen:
+python3 .github/share.py --local
 """
 import hashlib
 import html
@@ -181,7 +182,7 @@ def page(post, version):
         'title': html.escape('%s – %s' % (title, NAME), quote=True),
         'description': html.escape(cut(text, 200) or NAME, quote=True),
         'url': '%s/feed/p/%s/' % (SITE, post['id']),
-        'image': '%s/feed/p/%s/preview.jpg?s=%s' % (SITE, post['id'], stamp(post, version)[:8]),
+        'image': '%s/feed/p/%s/preview.jpg?s=%s' % (SITE, post['id'], stamp(post)[:8]),
         'date': html.escape(post.get('date', ''), quote=True),
         'noscript': html.escape(text).replace('\n', '<br>'),
         'stamp': stamp(post, version),
@@ -190,8 +191,10 @@ def page(post, version):
     return PAGE.format(**values)
 
 
-def stamp(post, version):
-    """Aendert sich, sobald sich der Post, die Vorlage oder die Fassung der Website aendert."""
+def stamp(post, version=''):
+    """Aendert sich, sobald sich der Post oder die Vorlage aendert, mit version auch mit der
+    Fassung der Website. Das Vorschaubild bekommt den Stempel ohne Fassung: Messenger laden
+    es nur neu, wenn es sich wirklich geaendert haben kann."""
     raw = json.dumps(post, sort_keys=True, ensure_ascii=False) + TEMPLATE + version
     return hashlib.sha1(raw.encode('utf-8')).hexdigest()
 
