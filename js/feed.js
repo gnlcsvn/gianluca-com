@@ -205,7 +205,7 @@
       r = items[i].width && items[i].height ? items[i].width / items[i].height : 1;
       slide.style.width = (r / frame * 100) + '%';
       slide.style.height = '100%';
-      slide.appendChild(buildVisual(items[i], base, eager && i === 0));
+      slide.appendChild(buildVisual(items[i], base, eager && i === 0)).setAttribute('data-at', String(i));
       track.appendChild(slide);
     }
 
@@ -314,7 +314,7 @@
     for (i = 0; i < media.length; i++) {
       if (media[i].type === 'image' || media[i].type === 'video') { visual.push(media[i]); }
     }
-    if (visual.length === 1) { article.appendChild(buildVisual(visual[0], base, eager)); }
+    if (visual.length === 1) { article.appendChild(buildVisual(visual[0], base, eager)).setAttribute('data-at', '0'); }
     if (visual.length > 1) { article.appendChild(buildCarousel(visual, base, eager)); }
     for (i = 0; i < visual.length; i++) {
       // Das Video wird gerade auf GitHub kleingerechnet: bis dahin steht nur das Vorschaubild.
@@ -364,7 +364,7 @@
   var container = document.getElementById('posts');
   if (!container) { return; }
 
-  // ---------- Nur auf der Feed-Seite: Teilen, lange Texte, ein Post allein ----------
+  // ---------- Nur auf der Feed-Seite: Teilen, lange Texte, ein Post allein, Vollbild ----------
 
   var all = [];
   // Auf der eigenen Seite eines Posts (feed/p/<id>/, erzeugt von .github/share.py) steht
@@ -508,9 +508,145 @@
     if (target) { target.scrollIntoView(); }
   }
 
+  // ---------- Vollbild: ein Tipp auf ein Bild zeigt die Bilder des Posts einzeln ----------
+
+  var viewer = null;        // das offene Vollbild, sonst null
+  var swallowPop = false;   // das Zurueck, das nur das Vollbild schloss, laedt den Feed nicht neu
+
+  function closeViewer() {
+    if (!viewer) { return; }
+    release(viewer.box);
+    document.removeEventListener('keydown', viewer.keys);
+    document.body.removeChild(viewer.box);
+    document.documentElement.className = document.documentElement.className.replace(/\s*viewer-open/g, '');
+    if (viewer.from && viewer.from.focus) { viewer.from.focus({ preventScroll: true }); }
+    viewer = null;
+  }
+
+  // Schliessen ueber Knopf, Escape oder Tipp daneben: ueber das Zurueck des Browsers,
+  // damit auch die Zurueck-Geste des Handys das Vollbild schliesst.
+  function leaveViewer() {
+    if (window.history.state && window.history.state.viewer) { window.history.back(); }
+    else { closeViewer(); }
+  }
+
+  function openViewer(items, at, from) {
+    var box = el('div', 'viewer');
+    var track = el('div', 'viewer__track');
+    var close = el('button', 'viewer__close', 'close');
+    var i, slide, node;
+
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', items.length > 1 ? items.length + ' pictures' : 'picture');
+    close.type = 'button';
+    for (i = 0; i < items.length; i++) {
+      slide = el('div', 'viewer__slide');
+      node = buildVisual(items[i], FEED, i === at);
+      node.className = 'viewer__media';
+      slide.appendChild(node);
+      track.appendChild(slide);
+    }
+    box.appendChild(track);
+    box.appendChild(close);
+
+    viewer = { box: box, from: from, keys: null };
+    document.documentElement.className += ' viewer-open';
+    document.body.appendChild(box);
+    track.scrollLeft = at * track.clientWidth;
+
+    function go(step) {
+      var n = Math.round(track.scrollLeft / track.clientWidth) + step;
+      n = Math.max(0, Math.min(items.length - 1, n));
+      track.scrollTo({ left: n * track.clientWidth, behavior: 'smooth' });
+    }
+    viewer.keys = function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); leaveViewer(); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+    };
+    document.addEventListener('keydown', viewer.keys);
+    close.addEventListener('click', leaveViewer);
+    // ein Tipp neben das Bild schliesst
+    track.addEventListener('click', function (e) {
+      if (e.target.className === 'viewer__slide') { leaveViewer(); }
+    });
+    viewerDrag(track, items.length);
+    window.history.pushState({ viewer: true }, '', window.location.href);
+    close.focus({ preventScroll: true });
+  }
+
+  // Mit der Maus: ziehen, beim Loslassen rastet das naechste oder vorige Bild ein.
+  function viewerDrag(track, count) {
+    var down = false, moved = false, x0 = 0, left0 = 0, lastX = 0, lastT = 0, speed = 0;
+    track.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    track.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.tagName === 'VIDEO') { return; }
+      down = true; moved = false; speed = 0;
+      x0 = lastX = e.clientX; left0 = track.scrollLeft; lastT = Date.now();
+    });
+    track.addEventListener('pointermove', function (e) {
+      var t;
+      if (!down) { return; }
+      if (!moved && Math.abs(e.clientX - x0) < 4) { return; }
+      if (!moved) {
+        moved = true;
+        track.style.scrollSnapType = 'none';
+        track.className = 'viewer__track viewer__track--drag';
+        if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
+      }
+      t = Date.now();
+      speed = (e.clientX - lastX) / Math.max(1, t - lastT);
+      lastX = e.clientX; lastT = t;
+      track.scrollLeft = left0 - (e.clientX - x0);
+    });
+    function release() {
+      var w = track.clientWidth, n;
+      if (!down) { return; }
+      down = false;
+      track.className = 'viewer__track';
+      if (!moved) { return; }
+      n = Math.round(left0 / w);
+      if (Date.now() - lastT > 100) { speed = 0; }
+      if (track.scrollLeft - left0 > w * 0.2 || speed < -0.4) { n += 1; }
+      else if (left0 - track.scrollLeft > w * 0.2 || speed > 0.4) { n -= 1; }
+      n = Math.max(0, Math.min(count - 1, n));
+      track.scrollTo({ left: n * w, behavior: 'smooth' });
+      window.setTimeout(function () { track.style.scrollSnapType = ''; }, 450);
+    }
+    track.addEventListener('pointerup', release);
+    track.addEventListener('pointercancel', release);
+    track.addEventListener('click', function (e) {
+      if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+    }, true);
+  }
+
+  container.className += ' posts--viewer';
+  container.addEventListener('click', function (e) {
+    var node = e.target, article, post, items = [], i, at;
+    if (node.tagName !== 'IMG' || !/\bpost__media\b/.test(node.className)) { return; }
+    article = node.closest ? node.closest('.post') : null;
+    post = article ? find(article.id) : null;
+    if (!post) { return; }
+    for (i = 0; i < (post.media || []).length; i++) {
+      if (post.media[i].type === 'image' || post.media[i].type === 'video') { items.push(post.media[i]); }
+    }
+    at = parseInt(node.getAttribute('data-at'), 10) || 0;
+    e.preventDefault();
+    openViewer(items, Math.min(at, items.length - 1), node);
+  });
+
+  // Das Zurueck des Browsers schliesst zuerst das Vollbild.
+  window.addEventListener('popstate', function () {
+    if (viewer) { closeViewer(); swallowPop = true; }
+  });
+
   if (!ONLY) {
     window.addEventListener('hashchange', function () { show(''); });
-    window.addEventListener('popstate', function () { show(''); });
+    window.addEventListener('popstate', function () {
+      if (swallowPop) { swallowPop = false; return; }
+      show('');
+    });
   }
 
   fetch(FEED + 'posts.json', { cache: 'no-cache' })

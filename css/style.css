@@ -163,6 +163,29 @@ a:focus-visible { outline: 1px solid var(--blau); outline-offset: 3px; }
 @media (pointer: fine) { .carousel__track { cursor: grab; } }
 .carousel__track--drag { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 
+/* Vollbild (feed.js, openViewer): ein Bild pro Ansicht, ganz zu sehen, rastet beim Wischen ein */
+.posts--viewer .post > img.post__media { cursor: zoom-in; }
+.viewer-open, .viewer-open body { overflow: hidden; }
+.viewer { position: fixed; inset: 0; z-index: 100; background: var(--papier); }
+.viewer__track {
+  display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none;
+}
+.viewer__track::-webkit-scrollbar { display: none; }
+.viewer__track--drag { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.viewer__slide {
+  flex: 0 0 100%; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 3rem) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 1rem) env(safe-area-inset-left);
+  scroll-snap-align: center; scroll-snap-stop: always;
+}
+.viewer__media { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.viewer__close {
+  position: absolute; top: calc(env(safe-area-inset-top) + 0.6rem); right: calc(env(safe-area-inset-right) + 0.6rem);
+  font: inherit; color: var(--tinte); background: none; border: 0; padding: 0.5rem 0.6rem; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.viewer__close:focus-visible { outline: 1px solid var(--blau); }
+
 /* Ton und Dateien */
 .post__audio { margin: 0 0 0.6rem; }
 .post__audio .post__media { margin: 0; }
