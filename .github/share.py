@@ -71,11 +71,11 @@ def font(size):
 
 
 def picture_of(post):
-    """Die Datei, aus der das Vorschaubild wird: das erste Bild, sonst das Standbild eines Videos."""
+    """Die Datei, aus der das Vorschaubild wird: das erste Bild, sonst das Standbild eines Videos oder einer App."""
     for item in post.get('media', []):
         if item.get('type') == 'image' and not item['src'].lower().endswith('.svg'):
             return os.path.join(FEED, item['src'])
-        if item.get('type') == 'video' and item.get('poster'):
+        if item.get('type') in ('video', 'app') and item.get('poster'):
             return os.path.join(FEED, item['poster'])
     return None
 

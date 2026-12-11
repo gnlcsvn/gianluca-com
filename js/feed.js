@@ -314,6 +314,44 @@
   }
 
 
+  // Ein interaktives Stueck im Post ("app"): src ist ein Skript in feed/apps/, das sich als
+  // window.feedApps[<Name der Datei>] eintraegt und ein Feld fuellt. Bis es kurz vor dem Bild
+  // geladen ist, steht dort sein Vorschaubild (poster), in Breite und Hoehe der App.
+  var apps = {};
+  function buildApp(item, base) {
+    var box = el('div', 'post__app');
+    var name = item.src.replace(/^.*\//, '').replace(/\.js$/, '');
+    var poster;
+    box.style.aspectRatio = (item.width || 1) + ' / ' + (item.height || 1);
+    if (item.poster) {
+      poster = el('img', 'post__app-poster');
+      poster.alt = item.alt || '';
+      poster.loading = 'lazy';
+      poster.src = base + item.poster;
+      box.appendChild(poster);
+    }
+    function start() {
+      if (!apps[name]) {
+        apps[name] = new Promise(function (resolve, reject) {
+          var script = document.createElement('script');
+          script.src = base + item.src;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      apps[name].then(function () {
+        if (window.feedApps && window.feedApps[name] && box.isConnected) { window.feedApps[name](box); }
+      }, function () { /* ohne Skript bleibt das Vorschaubild stehen */ });
+    }
+    if (!window.IntersectionObserver) { window.setTimeout(start, 0); return box; }
+    var seen = new IntersectionObserver(function (entries) {
+      if (entries[0].isIntersecting) { seen.disconnect(); start(); }
+    }, { rootMargin: '300px' });
+    seen.observe(box);
+    return box;
+  }
+
   function buildAudio(item, base) {
     var box = el('div', 'post__audio');
     var node = document.createElement('audio');
@@ -367,6 +405,7 @@
       }
     }
     for (i = 0; i < media.length; i++) {
+      if (media[i].type === 'app') { article.appendChild(buildApp(media[i], base)); }
       if (media[i].type === 'audio') { article.appendChild(buildAudio(media[i], base)); }
       if (media[i].type === 'file') { article.appendChild(buildFile(media[i], base)); }
     }

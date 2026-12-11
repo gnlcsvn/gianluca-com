@@ -761,6 +761,8 @@
 
   // Die Dateien eines Posts, die mit dem Commit wegfallen (sha null).
   function dropped(entries, item) {
+    // Eine App (feed/apps/) gehoert keinem Post allein: ihre Dateien bleiben.
+    if (item.type === 'app') { return; }
     // Ein Video, das noch umgerechnet wird, liegt noch nicht im Feed und kann nicht wegfallen.
     if (!item.processing) { entries.push({ path: FEED + item.src, mode: '100644', type: 'blob', sha: null }); }
     if (item.poster) { entries.push({ path: FEED + item.poster, mode: '100644', type: 'blob', sha: null }); }
