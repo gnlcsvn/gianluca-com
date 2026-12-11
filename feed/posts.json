@@ -1,6 +1,19 @@
 {
   "posts": [
     {
+      "id": "20261211-211409",
+      "date": "2026-12-11T21:14:09+01:00",
+      "text": "making money from doing cool stuff with your friends",
+      "media": [
+        {
+          "type": "image",
+          "src": "media/20261211-211409-1.jpg",
+          "width": 2000,
+          "height": 2000
+        }
+      ]
+    },
+    {
       "id": "20261210-230009",
       "date": "2026-12-10T23:00:09+01:00",
       "text": "wizards rule!",
