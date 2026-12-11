@@ -181,29 +181,24 @@
     return node;
   }
 
-  // Mehrere Bilder: nebeneinander zum Wischen, das naechste schaut herein, darunter Pfeile und ein Zaehler.
+  // Mehrere Bilder: nebeneinander zum Wischen, das naechste schaut herein.
   function buildCarousel(items, base, eager) {
     var box = el('div', 'carousel');
     var track = el('div', 'carousel__track');
-    var bar = el('div', 'carousel__bar');
-    var prev = el('button', 'carousel__step', '←');
-    var next = el('button', 'carousel__step', '→');
-    var count = el('span', 'carousel__count', '1 / ' + items.length);
-    var slides = [];
-    var i, slide;
+    var i, r, slide;
 
     // Format eines Bildes, in Grenzen.
     function shape(item) {
-      var r = item.width && item.height ? item.width / item.height : 1;
-      return Math.max(0.75, Math.min(2, r));
+      var q = item.width && item.height ? item.width / item.height : 1;
+      return Math.max(0.75, Math.min(2, q));
     }
 
     // Die Hoehe kommt vom ersten Bild bei 88% Breite. Alle Bilder sind so hoch und behalten
     // ihr Format; ein breites Bild wird breiter als der Rahmen und man wischt durch es hindurch.
-    var frame = shape(items[0]) / 0.88, r;
+    var frame = shape(items[0]) / 0.88;
     track.style.aspectRatio = String(frame);
     track.tabIndex = 0;
-    track.setAttribute('aria-label', items.length + ' pictures, swipe or use the arrows');
+    track.setAttribute('aria-label', items.length + ' pictures, swipe, drag or scroll sideways');
 
     for (i = 0; i < items.length; i++) {
       slide = el('div', 'carousel__slide');
@@ -212,58 +207,69 @@
       slide.style.height = '100%';
       slide.appendChild(buildVisual(items[i], base, eager && i === 0));
       track.appendChild(slide);
-      slides.push(slide);
     }
 
-    function start(n) { return slides[n].offsetLeft - slides[0].offsetLeft; }
-    function index() {
-      var best = 0, gap = Infinity, d, n;
-      if (!track.clientWidth) { return 0; }
-      if (track.scrollLeft > 0 && track.scrollLeft >= track.scrollWidth - track.clientWidth - 2) { return slides.length - 1; }
-      for (n = 0; n < slides.length; n++) {
-        d = Math.abs(start(n) - track.scrollLeft);
-        if (d < gap) { gap = d; best = n; }
-      }
-      return best;
-    }
-    function show() {
-      var at = index();
-      count.textContent = (at + 1) + ' / ' + items.length;
-      prev.disabled = track.scrollLeft <= 2;
-      // Noch nicht auf der Seite (ohne Breite): weiter ist moeglich.
-      next.disabled = track.clientWidth > 0 && track.scrollLeft >= track.scrollWidth - track.clientWidth - 2;
-    }
-    // Ein Bild, das breiter ist als der Rahmen, wird erst stueckweise gezeigt, dann geht es weiter.
-    function go(step) {
-      var at = index(), view = track.clientWidth, now = track.scrollLeft, left, end;
-      if (step > 0) {
-        end = start(at) + slides[at].offsetWidth;
-        left = end > now + view + 2 ? Math.min(end - view, now + view * 0.88) : start(Math.min(slides.length - 1, at + 1));
-      } else {
-        left = now > start(at) + 2 ? Math.max(start(at), now - view * 0.88) : start(Math.max(0, at - 1));
-      }
-      if (track.scrollTo) { track.scrollTo({ left: left, behavior: 'smooth' }); }
-      else { track.scrollLeft = left; }
-    }
-
-    prev.type = 'button';
-    next.type = 'button';
-    prev.setAttribute('aria-label', 'previous picture');
-    next.setAttribute('aria-label', 'next picture');
-    prev.addEventListener('click', function () { go(-1); });
-    next.addEventListener('click', function () { go(1); });
-    track.addEventListener('scroll', show);
-    window.addEventListener('resize', show);
-    show();
-    setTimeout(show, 0);
-
-    bar.appendChild(prev);
-    bar.appendChild(count);
-    bar.appendChild(next);
+    dragScroll(track);
     box.appendChild(track);
-    box.appendChild(bar);
     return box;
   }
+
+  // Mit der Maus: den Streifen ziehen, beim Loslassen gleitet er etwas nach.
+  // Finger und Trackpad scrollen ohnehin selbst; hier geht es nur um die Maus.
+  function dragScroll(track) {
+    var down = false, moved = false, lastX = 0, lastT = 0, speed = 0, glide = 0;
+
+    function now() { return window.performance && performance.now ? performance.now() : Date.now(); }
+    function stopGlide() { if (glide) { cancelAnimationFrame(glide); glide = 0; } }
+
+    track.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    track.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0) { return; }
+      stopGlide();
+      down = true; moved = false; speed = 0;
+      lastX = e.clientX; lastT = now();
+    });
+    track.addEventListener('pointermove', function (e) {
+      var dx, t;
+      if (!down) { return; }
+      dx = e.clientX - lastX;
+      if (!moved && Math.abs(dx) < 4) { return; }
+      if (!moved) {
+        moved = true;
+        track.classList.add('carousel__track--drag');
+        if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
+      }
+      t = now();
+      track.scrollLeft -= dx;
+      speed = dx / Math.max(1, t - lastT);
+      lastX = e.clientX; lastT = t;
+      e.preventDefault();
+    });
+    function release(e) {
+      var v;
+      if (!down) { return; }
+      down = false;
+      track.classList.remove('carousel__track--drag');
+      if (!moved) { return; }
+      if (now() - lastT > 80) { speed = 0; }
+      v = speed * 16;
+      function step() {
+        v *= 0.92;
+        if (Math.abs(v) < 0.5) { glide = 0; return; }
+        track.scrollLeft -= v;
+        glide = requestAnimationFrame(step);
+      }
+      glide = requestAnimationFrame(step);
+    }
+    track.addEventListener('pointerup', release);
+    track.addEventListener('pointercancel', release);
+    // Nach dem Ziehen kein Klick (etwa auf ein Video).
+    track.addEventListener('click', function (e) {
+      if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+    }, true);
+    track.addEventListener('wheel', stopGlide, { passive: true });
+  }
+
 
   function buildAudio(item, base) {
     var box = el('div', 'post__audio');
