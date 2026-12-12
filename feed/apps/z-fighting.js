@@ -4,8 +4,8 @@
 // Der Feed (js/feed.js, buildApp) laedt diese Datei erst, wenn der Post ins Bild kommt, und ruft
 // window.feedApps['z-fighting'](feld) auf. Die Flaeche dreht sich von selbst und wechselt alle
 // 2.4 s zwischen 3d und plotter. Wie auf der Projektseite greift man sie und dreht sie im Raum:
-// mit der Maus in jede Richtung, mit dem Finger seitwaerts (senkrecht scrollt die Seite weiter,
-// touch-action: pan-y), und wer seitwaerts angefangen hat, kippt sie danach auch nach oben und unten.
+// mit der Maus in jede Richtung; mit dem Finger seitwaerts wischen oder kurz halten und ziehen,
+// waehrend schnelles senkrechtes Wischen die Seite scrollt (Einzelheiten unten bei "Finger").
 (function () {
   'use strict';
   var PI = Math.PI;
@@ -241,20 +241,17 @@
 
     function setzeModus(m) { st.modus = m; bild(); }
 
-    cv.addEventListener('pointerdown', function (e) {
-      if (e.button) { return; }
-      st.zieh = { x: e.clientX, y: e.clientY, az: st.az, el: st.el };
+    // Maus und Stift: greifen und in jede Richtung drehen, wie auf der Projektseite.
+    function greife(x, y) {
+      st.zieh = { x: x, y: y, az: st.az, el: st.el };
       box.className = 'post__app zf zf--zieht';
-      if (cv.setPointerCapture) { cv.setPointerCapture(e.pointerId); }
-    });
-    cv.addEventListener('pointermove', function (e) {
-      var z = st.zieh, k;
-      if (!z) { return; }
-      k = 3.2 / cv.clientWidth;
-      st.az = z.az - (e.clientX - z.x) * k;
-      st.el = Math.max(-1.45, Math.min(1.45, z.el + (e.clientY - z.y) * k));
+    }
+    function drehe2(x, y) {
+      var z = st.zieh, k = 3.2 / cv.clientWidth;
+      st.az = z.az - (x - z.x) * k;
+      st.el = Math.max(-1.45, Math.min(1.45, z.el + (y - z.y) * k));
       bild();
-    });
+    }
     // Nach dem Loslassen dreht sie weiter; die Ansicht wechselt erst wieder nach einer Pause.
     function los() {
       if (!st.zieh) { return; }
@@ -262,8 +259,55 @@
       gewechselt = performance.now();
       box.className = 'post__app zf';
     }
-    cv.addEventListener('pointerup', los);
-    cv.addEventListener('pointercancel', los);   // der Finger ging senkrecht: die Seite scrollt
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'touch' || e.button) { return; }
+      greife(e.clientX, e.clientY);
+      if (cv.setPointerCapture) { cv.setPointerCapture(e.pointerId); }
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'touch' && st.zieh) { drehe2(e.clientX, e.clientY); }
+    });
+    cv.addEventListener('pointerup', function (e) { if (e.pointerType !== 'touch') { los(); } });
+    cv.addEventListener('pointercancel', function (e) { if (e.pointerType !== 'touch') { los(); } });
+
+    // Finger: Drehen und Scrollen teilen sich die Flaeche.
+    // - schnell senkrecht wischen: die Seite scrollt (die Flaeche tut nichts)
+    // - seitwaerts wischen: sie dreht sich, danach auch nach oben und unten
+    // - kurz halten (HALTEN ms, ohne sich zu bewegen), dann ziehen: gegriffen, jede Richtung dreht
+    // Entschieden wird beim ersten deutlichen Schritt; nur dann wird das Scrollen verhindert
+    // (touchmove, nicht passiv), sonst bleibt der Browser ungestoert.
+    var HALTEN = 220, finger = null;
+    cv.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { finger = null; los(); return; }   // zwei Finger: zoomen
+      var t = e.touches[0];
+      finger = { x: t.clientX, y: t.clientY, art: '', uhr: 0 };
+      finger.uhr = window.setTimeout(function () {
+        if (finger && !finger.art) { finger.art = 'halten'; greife(finger.x, finger.y); }
+      }, HALTEN);
+    }, { passive: true });
+    cv.addEventListener('touchmove', function (e) {
+      var t, dx, dy;
+      if (!finger || e.touches.length !== 1) { return; }
+      t = e.touches[0];
+      dx = t.clientX - finger.x;
+      dy = t.clientY - finger.y;
+      if (!finger.art) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) { return; }
+        window.clearTimeout(finger.uhr);
+        if (Math.abs(dy) > Math.abs(dx)) { finger = null; return; }   // senkrecht: der Browser scrollt
+        finger.art = 'drehen';
+        greife(finger.x, finger.y);
+      }
+      if (e.cancelable) { e.preventDefault(); }
+      drehe2(t.clientX, t.clientY);
+    }, { passive: false });
+    function fingerWeg() {
+      if (finger) { window.clearTimeout(finger.uhr); }
+      finger = null;
+      los();
+    }
+    cv.addEventListener('touchend', fingerWeg);
+    cv.addEventListener('touchcancel', fingerWeg);
     cv.tabIndex = 0;
     cv.setAttribute('role', 'img');
     cv.setAttribute('aria-label', 'z-fighting: an Enneper surface and its copy fighting for the same depth. Drag or use the arrow keys to turn it.');

@@ -202,9 +202,13 @@ img.post__media, video.post__media { border-radius: 8px; }
    gleiche Ecken; senkrecht scrollt man darueber hinweg (touch-action: pan-y), seitwaerts greift man es. */
 .post__app { position: relative; margin: 0 0 0.6rem; border-radius: 8px; overflow: hidden; }
 .post__app-poster, .post__app canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
-.post__app canvas { touch-action: pan-y; cursor: grab; outline: none; }
+.post__app canvas {
+  touch-action: pan-y; cursor: grab; outline: none;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;   /* Halten greift, statt ein Menue zu oeffnen */
+  transition: transform 0.15s ease;
+}
 .post__app canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--blau); }
-.zf--zieht canvas { cursor: grabbing; }
+.zf--zieht canvas { cursor: grabbing; transform: scale(0.98); }   /* gegriffen: gibt leicht nach */
 
 /* Ton und Dateien */
 .post__audio { margin: 0 0 0.6rem; }
