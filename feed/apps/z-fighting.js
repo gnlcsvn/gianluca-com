@@ -237,6 +237,12 @@
       if (!lauf && st.sichtbar) { zuletzt = 0; lauf = requestAnimationFrame(schritt); }
     }
 
+    function el(tag, className) {
+      var e = document.createElement(tag);
+      e.className = className;
+      return e;
+    }
+
     // ---------- Greifen und drehen ----------
 
     function setzeModus(m) { st.modus = m; bild(); }
@@ -245,6 +251,7 @@
     function greife(x, y) {
       st.zieh = { x: x, y: y, az: st.az, el: st.el };
       box.className = 'post__app zf zf--zieht';
+      if (navigator.vibrate) { navigator.vibrate(8); }   // Android: ein winziger Ruck; iOS kann das im Browser nicht
     }
     function drehe2(x, y) {
       var z = st.zieh, k = 3.2 / cv.clientWidth;
@@ -321,6 +328,12 @@
     box.innerHTML = '';
     box.className = 'post__app zf';
     box.appendChild(cv);
+    // Vier gebogene Eckwinkel um die runden Ecken: sie springen beim Greifen hinein (style.css).
+    ['ol', 'or', 'ul', 'ur'].forEach(function (ecke) {
+      var e = el('span', 'zf__ecke zf__ecke--' + ecke);
+      e.setAttribute('aria-hidden', 'true');
+      box.appendChild(e);
+    });
 
     // Nur rechnen, solange der Post zu sehen ist.
     new IntersectionObserver(function (es) {
