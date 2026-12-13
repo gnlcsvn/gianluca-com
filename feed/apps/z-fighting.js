@@ -6,6 +6,12 @@
 // 2.4 s zwischen 3d und plotter. Wie auf der Projektseite greift man sie und dreht sie im Raum:
 // mit der Maus in jede Richtung; mit dem Finger seitwaerts wischen oder kurz halten und ziehen,
 // waehrend schnelles senkrechtes Wischen die Seite scrollt (Einzelheiten unten bei "Finger").
+// Sie steht in der Tafel (window.feedPlate in js/feed.js): Kopfzeile, die Flaeche als Quadrat auf
+// der Buehne, Fusszeile. Die Angaben der Tafel sind Anzeigen: unten rechts die beiden Ansichten
+// (antippen waehlt eine und haelt sie eine Weile), in der Zeile darunter Azimut und Hoehe in Grad.
+// Um das Quadrat liegen Skalen wie an einem Drehknopf: unten ein Band, das mit dem Azimut
+// gleitet, unter einer festen Marke; links und rechts eine Leiter, an der die Hoehe steht.
+// Sie zeigen nur an; gedreht wird weiter an der Flaeche selbst.
 (function () {
   'use strict';
   var PI = Math.PI;
@@ -15,6 +21,11 @@
   var BITS = 16;                               // Genauigkeit des Tiefenpuffers
   var AZ0 = -24.9 * PI / 180, EL0 = 70.7 * PI / 180;   // Blick wie auf dem geplotteten Blatt
   var WECHSEL = 2400;                          // ms je Ansicht im Ruhezustand
+  var GEWAEHLT = 8000;                         // ms, die eine angetippte Ansicht stehen bleibt
+  var SICHT = 120;                             // Grad Azimut, die das Band unter der Flaeche zeigt
+  // Platz um das Quadrat auf der Buehne, in Hundertsteln der Postbreite (wie cqw in style.css):
+  // links und rechts die Leitern, unten das Band mit seiner Zeile.
+  var SEITE = 6, BAND = 9.4;
 
   // Enneper-Flaeche der Ordnung 2 (H. Karcher, Construction of Minimal Surfaces, S. 19.a)
   function enneper(r, p) {
@@ -69,6 +80,12 @@
 
   var ORIGINAL = netz(false), KOPIE0 = netz(true), NORM0 = normalen(ORIGINAL);
 
+  function zahl(n, stellen) {                  // 7 -> "007"
+    var t = String(n);
+    while (t.length < stellen) { t = '0' + t; }
+    return t;
+  }
+
   function mount(box) {
     var cv = document.createElement('canvas');
     var ctx = cv.getContext('2d');
@@ -81,6 +98,7 @@
     var KOPIE = null, NORM1 = null, kippAlt = null, hubAlt = null, licht = [0, 0, 1];
     var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
     var lauf = 0, zuletzt = 0, gewechselt = 0, offen = false;
+    var tafel, bildfeld, band, leitern = [], knopf = {};
 
     // ---------- Rechnen: wer gewinnt welchen Bildpunkt (1 Original, 2 Kopie) ----------
 
@@ -210,10 +228,38 @@
         if (!cv.width) { return; }
         rechne();
         if (st.modus === '3d') { zeichne3d(); } else { zeichnePlotter(); }
+        anzeigen();
       });
     }
 
+    // ---------- Anzeigen der Tafel: Zahlen, Band, Leitern, Ansicht ----------
+
+    function anzeigen() {
+      var az = st.az * 180 / PI, el = st.el * 180 / PI;
+      var a = Math.round(((az % 360) + 360) % 360) % 360, e = Math.round(el);
+      tafel.set('value', zahl(a, 3) + '\u00b0 / ' + (e < 0 ? '-' : '+') + zahl(Math.abs(e), 2) + '\u00b0');
+      // Das Band: die Marke steht in der Mitte, die Striche gleiten mit dem Azimut darunter.
+      // Ein Strich je 5 Grad, laengere je 15 und 45; versetzt wird um ein Vielfaches von 45 Grad.
+      var g = cv.clientWidth / SICHT, x = cv.clientWidth / 2 - az * g, p = 45 * g;
+      if (g > 0) {
+        band.style.setProperty('--zf-grad', g + 'px');
+        band.style.setProperty('--zf-x', (((x % p) + p) % p) + 'px');
+      }
+      // Die Leitern reichen von +90 Grad (oben) bis -90 Grad (unten).
+      for (var i = 0; i < leitern.length; i++) { leitern[i].style.top = ((90 - el) / 180 * 100) + '%'; }
+      knopf['3d'].setAttribute('aria-pressed', String(st.modus === '3d'));
+      knopf.plotter.setAttribute('aria-pressed', String(st.modus === 'plotter'));
+    }
+
+    // Das Quadrat so gross, wie die Buehne neben den Leitern und ueber dem Band erlaubt.
     function groesse() {
+      var u = box.clientWidth / 100, w = tafel.stage.clientWidth, h = tafel.stage.clientHeight;
+      var s = Math.floor(Math.min(w - 2 * SEITE * u, h - BAND * u));
+      if (s > 0) {
+        bildfeld.style.width = bildfeld.style.height = s + 'px';
+        bildfeld.style.left = Math.round((w - s) / 2) + 'px';
+        bildfeld.style.top = Math.max(0, Math.round((h - BAND * u - s) / 2)) + 'px';
+      }
       var b = Math.round(cv.clientWidth * Math.min(window.devicePixelRatio || 1, 2));
       if (b > 0 && cv.width !== b) { cv.width = b; cv.height = b; }
       bild();
@@ -229,6 +275,7 @@
       zuletzt = t;
       if (!st.zieh && !ruhig()) { st.az += 0.006 * dt / 16.67; }
       // Die Ansicht wechselt von selbst, nicht waehrend man die Flaeche haelt.
+      // Nach einem Tipp auf eine Ansicht liegt gewechselt in der Zukunft: sie bleibt dann laenger stehen.
       if (!st.zieh && !ruhig() && t - gewechselt > WECHSEL) { gewechselt = t; setzeModus(st.modus === '3d' ? 'plotter' : '3d'); }
       bild();
       lauf = requestAnimationFrame(schritt);
@@ -237,9 +284,10 @@
       if (!lauf && st.sichtbar) { zuletzt = 0; lauf = requestAnimationFrame(schritt); }
     }
 
-    function el(tag, className) {
+    function el(tag, className, text) {
       var e = document.createElement(tag);
       e.className = className;
+      if (text) { e.textContent = text; }
       return e;
     }
 
@@ -250,7 +298,7 @@
     // Maus und Stift: greifen und in jede Richtung drehen, wie auf der Projektseite.
     function greife(x, y) {
       st.zieh = { x: x, y: y, az: st.az, el: st.el };
-      box.className = 'post__app zf zf--zieht';
+      box.classList.add('zf--zieht');
       if (navigator.vibrate) { navigator.vibrate(8); }   // Android: ein winziger Ruck; iOS kann das im Browser nicht
     }
     function drehe2(x, y) {
@@ -264,7 +312,7 @@
       if (!st.zieh) { return; }
       st.zieh = null;
       gewechselt = performance.now();
-      box.className = 'post__app zf';
+      box.classList.remove('zf--zieht');
     }
     cv.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'touch' || e.button) { return; }
@@ -325,22 +373,56 @@
       st.az += d[0]; st.el = Math.max(-1.45, Math.min(1.45, st.el + d[1])); bild();
     });
 
-    box.innerHTML = '';
-    box.className = 'post__app zf';
-    box.appendChild(cv);
-    // Vier gebogene Eckwinkel um die runden Ecken: sie springen beim Greifen hinein (style.css).
+    // Die Tafel. Ihre Texte schreibt anzeigen() fort; "number" sind die beiden Ansichten als Knoepfe.
+    tafel = window.feedPlate(box, { label: 'z-fighting', ref: 'n\u00b0 06 / a', title: 'enneper', sub: 'axis', value: '000\u00b0 / +00\u00b0' });
+    box.classList.add('zf');
+    tafel.parts.number.setAttribute('role', 'group');
+    tafel.parts.number.setAttribute('aria-label', 'view');
+    [['3d', '3d', '3d view'], ['plotter', 'plot', 'plotter view']].forEach(function (a, i) {
+      var b = el('button', 'zf__ansicht', a[1]);
+      b.type = 'button';
+      b.setAttribute('aria-label', a[2]);
+      b.addEventListener('click', function () {
+        setzeModus(a[0]);
+        gewechselt = performance.now() + GEWAEHLT - WECHSEL;   // die gewaehlte Ansicht bleibt GEWAEHLT ms
+      });
+      if (i) { tafel.parts.number.appendChild(el('span', 'zf__strich', '/')); }
+      tafel.parts.number.appendChild(b);
+      knopf[a[0]] = b;
+    });
+
+    // Das Quadrat auf der Buehne: die Flaeche, darueber die vier Eckwinkel, die beim Greifen
+    // in ihre runden Ecken springen (style.css), daneben die Skalen. Alles ausser der Flaeche
+    // laesst den Finger durch (touch-action: pan-y, keine Handler): dort scrollt die Seite.
+    bildfeld = el('div', 'zf__bild');
+    bildfeld.appendChild(cv);
     ['ol', 'or', 'ul', 'ur'].forEach(function (ecke) {
       var e = el('span', 'zf__ecke zf__ecke--' + ecke);
       e.setAttribute('aria-hidden', 'true');
-      box.appendChild(e);
+      bildfeld.appendChild(e);
     });
+    ['links', 'rechts'].forEach(function (seite) {
+      var l = el('span', 'zf__leiter zf__leiter--' + seite), m = el('span', 'zf__marke');
+      l.setAttribute('aria-hidden', 'true');
+      l.appendChild(m);
+      bildfeld.appendChild(l);
+      leitern.push(m);
+    });
+    band = el('span', 'zf__band');
+    band.setAttribute('aria-hidden', 'true');
+    band.appendChild(el('span', 'zf__striche'));
+    band.appendChild(el('span', 'zf__zeiger'));
+    band.appendChild(el('span', 'zf__hinweis', 'drag to turn'));
+    bildfeld.appendChild(band);
+    tafel.stage.appendChild(bildfeld);
 
     // Nur rechnen, solange der Post zu sehen ist.
     new IntersectionObserver(function (es) {
       st.sichtbar = es[0].isIntersecting;
       if (st.sichtbar) { weiter(); }
     }, { rootMargin: '50px' }).observe(box);
-    if (window.ResizeObserver) { new ResizeObserver(groesse).observe(cv); }
+    if (window.ResizeObserver) { new ResizeObserver(groesse).observe(tafel.stage); }
+    else { window.addEventListener('resize', groesse); }
     groesse();
   }
 

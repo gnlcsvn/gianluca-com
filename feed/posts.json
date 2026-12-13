@@ -43,8 +43,8 @@
         {
           "type": "app",
           "src": "apps/z-fighting.js",
-          "width": 1,
-          "height": 1,
+          "width": 4,
+          "height": 5,
           "poster": "apps/z-fighting.jpg",
           "alt": "An Enneper surface fighting its own copy for the same depth"
         }

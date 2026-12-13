@@ -317,6 +317,50 @@
   // Ein interaktives Stueck im Post ("app"): src ist ein Skript in feed/apps/, das sich als
   // window.feedApps[<Name der Datei>] eintraegt und ein Feld fuellt. Bis es kurz vor dem Bild
   // geladen ist, steht dort sein Vorschaubild (poster), in Breite und Hoehe der App.
+  // Die Tafel: der gemeinsame Rahmen der interaktiven Stuecke (feed/apps/), nach Art einer
+  // "micrographic": Kopfzeile, Buehne, Fusszeile mit Titel und Angaben. Die Angaben sind keine
+  // Zierde, sondern Anzeigen: die App schreibt mit set() hinein, was gerade gilt (Winkel, Punkte),
+  // und daran sieht man, dass das Stueck lebt. Eine App ruft
+  //   var tafel = window.feedPlate(box, { label, ref, title, number, sub, value });
+  // und baut ihr Bild in tafel.stage. tafel.set('value', 'axis 45°') aendert einen Text;
+  // tafel.parts.<name> ist das Element dazu (fuer eigene Knoepfe oder Klassen).
+  // Alle Masse sind in cqw, die Tafel waechst also mit dem Post wie ein Bild.
+  function plate(box, opts) {
+    var names = ['label', 'ref', 'title', 'number', 'sub', 'value'];
+    var parts = {};
+    var root = el('div', 'plate');
+    var head = el('div', 'plate__head');
+    var stage = el('div', 'plate__stage');
+    var foot = el('div', 'plate__foot');
+    var line = el('div', 'plate__line');
+    var old = box.querySelector('.post__app-poster');
+    var i;
+    opts = opts || {};
+    for (i = 0; i < names.length; i++) { parts[names[i]] = el('span', 'plate__' + names[i], opts[names[i]] || ''); }
+    head.appendChild(el('span', 'plate__mark'));
+    head.appendChild(parts.label);
+    head.appendChild(parts.ref);
+    foot.appendChild(parts.title);
+    foot.appendChild(parts.number);
+    line.appendChild(parts.sub);
+    line.appendChild(el('span', 'plate__dots'));
+    line.appendChild(parts.value);
+    foot.appendChild(line);
+    root.appendChild(head);
+    root.appendChild(stage);
+    root.appendChild(foot);
+    parts.head = head; parts.foot = foot; parts.line = line; parts.root = root;
+    if (old) { box.removeChild(old); }
+    box.classList.add('post__app--plate');
+    box.appendChild(root);
+    return {
+      stage: stage,
+      parts: parts,
+      set: function (name, text) { if (parts[name] && parts[name].textContent !== text) { parts[name].textContent = text; } }
+    };
+  }
+  window.feedPlate = plate;
+
   var apps = {};
   function buildApp(item, base) {
     var box = el('div', 'post__app');
