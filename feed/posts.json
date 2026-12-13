@@ -3,7 +3,7 @@
     {
       "id": "20261213-190000",
       "date": "2026-12-13T19:00:00+01:00",
-      "text": "a small game in the feed. keep the ink off the four squares.",
+      "text": "blots, a small typed game. demo interactive media post",
       "media": [
         {
           "type": "app",
@@ -11,7 +11,7 @@
           "width": 1,
           "height": 1,
           "poster": "apps/blots.jpg",
-          "alt": "A small pixel game: red ink drops fall towards four blue squares"
+          "alt": "A small game drawn in typed characters: characters fall towards four bracket cells"
         }
       ],
       "draft": true

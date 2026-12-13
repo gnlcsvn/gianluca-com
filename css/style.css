@@ -302,13 +302,13 @@ img.post__media, video.post__media { border-radius: 8px; }
 @media (hover: hover) { .plate__toggle:hover .plate__switch { background: var(--hauch); } }
 @media (prefers-reduced-motion: reduce) { .plate__knob, .plate__handle { transition: none; } }
 
-/* blots (feed/apps/blots.js): das Feld in grossen Pixeln liegt mittig auf der Buehne, deren Grund
-   dieselbe Flaeche ist. Nur waehrend des Spiels nimmt die Leinwand den Finger (touch-action: none);
+/* blots (feed/apps/blots.js): die Leinwand deckt die Buehne, deren Grund dieselbe Flaeche ist; darauf
+   ist alles getippt. Nur waehrend des Spiels nimmt die Leinwand den Finger (touch-action: none);
    in Ruhe, Pause und am Ende scrollt man darueber hinweg. Knoepfe auf Papier, damit sie lesbar sind. */
 .bl .plate__stage { background: var(--flaeche); touch-action: pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .bl .bl__feld {
-  position: absolute; width: auto; height: auto; border-radius: 0; background: var(--flaeche);
-  touch-action: pan-y; cursor: default; transition: none; image-rendering: pixelated;
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 0; background: var(--flaeche);
+  touch-action: pan-y; cursor: default; transition: none;
 }
 .bl--spiel .bl__feld { touch-action: none; cursor: crosshair; }
 .bl--pause .bl__feld { opacity: 0.45; }
