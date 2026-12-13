@@ -2,30 +2,27 @@
 // Der Kern ist aus zf.js des Projekts gnlcsvn/z-fighting uebernommen (Netz, Kopie, Tiefenpuffer
 // mit begrenzter Genauigkeit, 3d- und Plotter-Ansicht), ohne Rahmen, AR, Regler und andere Formen.
 // Der Feed (js/feed.js, buildApp) laedt diese Datei erst, wenn der Post ins Bild kommt, und ruft
-// window.feedApps['z-fighting'](feld) auf. Die Flaeche dreht sich von selbst und wechselt alle
-// 2.4 s zwischen 3d und plotter. Wie auf der Projektseite greift man sie und dreht sie im Raum:
-// mit der Maus in jede Richtung; mit dem Finger seitwaerts wischen oder kurz halten und ziehen,
+// window.feedApps['z-fighting'](feld) auf. Die Flaeche dreht sich von selbst; zwischen 3d und
+// plotter wechselt nur, wer den Schalter umlegt. Wie auf der Projektseite greift man sie und
+// dreht sie im Raum: mit der Maus in jede Richtung; mit dem Finger seitwaerts wischen oder kurz
+// halten und ziehen,
 // waehrend schnelles senkrechtes Wischen die Seite scrollt (Einzelheiten unten bei "Finger").
-// Sie steht in der Tafel (window.feedPlate in js/feed.js): Kopfzeile, die Flaeche als Quadrat auf
-// der Buehne, Fusszeile. Die Angaben der Tafel sind Anzeigen: unten rechts die beiden Ansichten
-// (antippen waehlt eine und haelt sie eine Weile), in der Zeile darunter Azimut und Hoehe in Grad.
-// Um das Quadrat liegen Skalen wie an einem Drehknopf: unten ein Band, das mit dem Azimut
-// gleitet, unter einer festen Marke; links und rechts eine Leiter, an der die Hoehe steht.
-// Sie zeigen nur an; gedreht wird weiter an der Flaeche selbst.
+// Sie steht in der Tafel (window.feedPlate in js/feed.js): die Flaeche fuellt die Buehne, darunter
+// vier Zeilen, jede ein Griff: "turn" dreht sie (das Band laeuft mit, wenn sie sich von selbst
+// dreht), "depth buffer" und "copy rotated" sind die beiden Regler der Projektseite, die den Kampf
+// entscheiden (weniger Bit, mehr Streifen; je naeher die Kopie, desto mehr Streifen), als Schieber
+// mit Grenzen, und "view" ist ein Schalter zwischen 3d und plot.
 (function () {
   'use strict';
   var PI = Math.PI;
   var BLAU = '#2d3c96', ROT = '#d7463c', FARBE = [[45, 60, 150], [215, 70, 60]], PAPIER = [251, 250, 247];
   var NEAR = 6, FAR = 400, GRAD = 1, TOL = 4e-3, DIST = 75.6, RADIUS = 23.5, GROESSE = 22, HUB = 12;
   var N = 140;                                 // Raster in Bildpunkten (der Regler "grid" der Projektseite)
-  var BITS = 16;                               // Genauigkeit des Tiefenpuffers
   var AZ0 = -24.9 * PI / 180, EL0 = 70.7 * PI / 180;   // Blick wie auf dem geplotteten Blatt
-  var WECHSEL = 2400;                          // ms je Ansicht im Ruhezustand
-  var GEWAEHLT = 8000;                         // ms, die eine angetippte Ansicht stehen bleibt
-  var SICHT = 120;                             // Grad Azimut, die das Band unter der Flaeche zeigt
-  // Platz um das Quadrat auf der Buehne, in Hundertsteln der Postbreite (wie cqw in style.css):
-  // links und rechts die Leitern, unten das Band mit seiner Zeile.
-  var SEITE = 6, BAND = 9.4;
+  // Die beiden Regler wie auf der Projektseite (zf.js, REGLER): Genauigkeit des Tiefenpuffers
+  // 9 bis 20 Bit, Drehung der Kopie 0 bis 0.8 Grad in Schritten von 0.01 (ein Strich je 0.1).
+  var BITS = { min: 9, max: 20, start: 16 };
+  var KIPP = { min: 0, max: 0.8, start: 0.22 };
 
   // Enneper-Flaeche der Ordnung 2 (H. Karcher, Construction of Minimal Surfaces, S. 19.a)
   function enneper(r, p) {
@@ -94,11 +91,11 @@
     kctx = klein.getContext('2d');
     pix = kctx.createImageData(N, N);
     var wmax = new Float64Array(N * N), best = new Float64Array(N * N), team = new Uint8Array(N * N), drei = new Int32Array(N * N);
-    var st = { az: AZ0, el: EL0, kipp: 0.22, hub: 0, modus: '3d', sichtbar: false, zieh: null };
+    var st = { az: AZ0, el: EL0, bits: BITS.start, kipp: KIPP.start, hub: 0, modus: '3d', sichtbar: false, zieh: null, band: false };
     var KOPIE = null, NORM1 = null, kippAlt = null, hubAlt = null, licht = [0, 0, 1];
     var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-    var lauf = 0, zuletzt = 0, gewechselt = 0, offen = false;
-    var tafel, bildfeld, band, leitern = [], knopf = {};
+    var lauf = 0, zuletzt = 0, offen = false;
+    var tafel, zeile = {};
 
     // ---------- Rechnen: wer gewinnt welchen Bildpunkt (1 Original, 2 Kopie) ----------
 
@@ -125,7 +122,7 @@
     // Zweiter: die Tiefe, wie sie ein Puffer mit BITS Bit speichert. Bei Gleichstand gewinnt,
     // wer zuerst kam. Genau dort entsteht das Z-Fighting.
     function raster(S, wer, pass) {
-      var C = (Math.pow(2, BITS) - 1) / (1 / NEAR - 1 / FAR), q = Math.pow(2, GRAD), grenze = 1 / (1 + TOL);
+      var C = (Math.pow(2, st.bits) - 1) / (1 / NEAR - 1 / FAR), q = Math.pow(2, GRAD), grenze = 1 / (1 + TOL);
       for (var t = 0; t < S.length; t += 9) {
         var ax = S[t], ay = S[t + 1], aw = S[t + 2], bx = S[t + 3], by = S[t + 4], bw = S[t + 5], cx = S[t + 6], cy = S[t + 7], cw = S[t + 8];
         var fl = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
@@ -232,34 +229,22 @@
       });
     }
 
-    // ---------- Anzeigen der Tafel: Zahlen, Band, Leitern, Ansicht ----------
+    // ---------- Die Zeilen der Tafel ----------
 
+    // Radiant je px, beim Ziehen an der Flaeche wie am Band: eine Bildbreite sind gut 180 Grad.
+    function proPx() { return 3.2 / (cv.clientWidth || 300); }
+    function rest(x, p) { return ((x % p) + p) % p; }
+
+    // Schreibt, was gerade gilt. Das Band von "turn" steht bei -az/proPx px: dreht sich die
+    // Flaeche nach links (az waechst), laufen die Striche nach links mit, wie unter dem Finger.
+    // Die Striche wiederholen sich alle 30 px (style.css, .plate__tape), mehr braucht --x nicht.
     function anzeigen() {
-      var az = st.az * 180 / PI, el = st.el * 180 / PI;
-      var a = Math.round(((az % 360) + 360) % 360) % 360, e = Math.round(el);
-      tafel.set('value', zahl(a, 3) + '\u00b0 / ' + (e < 0 ? '-' : '+') + zahl(Math.abs(e), 2) + '\u00b0');
-      // Das Band: die Marke steht in der Mitte, die Striche gleiten mit dem Azimut darunter.
-      // Ein Strich je 5 Grad, laengere je 15 und 45; versetzt wird um ein Vielfaches von 45 Grad.
-      var g = cv.clientWidth / SICHT, x = cv.clientWidth / 2 - az * g, p = 45 * g;
-      if (g > 0) {
-        band.style.setProperty('--zf-grad', g + 'px');
-        band.style.setProperty('--zf-x', (((x % p) + p) % p) + 'px');
-      }
-      // Die Leitern reichen von +90 Grad (oben) bis -90 Grad (unten).
-      for (var i = 0; i < leitern.length; i++) { leitern[i].style.top = ((90 - el) / 180 * 100) + '%'; }
-      knopf['3d'].setAttribute('aria-pressed', String(st.modus === '3d'));
-      knopf.plotter.setAttribute('aria-pressed', String(st.modus === 'plotter'));
+      var a = Math.round(rest(st.az * 180 / PI, 360)) % 360;
+      zeile.turn.set(zahl(a, 3) + '\u00b0');
+      zeile.turn.slide(rest(-st.az / proPx(), 30));
     }
 
-    // Das Quadrat so gross, wie die Buehne neben den Leitern und ueber dem Band erlaubt.
     function groesse() {
-      var u = box.clientWidth / 100, w = tafel.stage.clientWidth, h = tafel.stage.clientHeight;
-      var s = Math.floor(Math.min(w - 2 * SEITE * u, h - BAND * u));
-      if (s > 0) {
-        bildfeld.style.width = bildfeld.style.height = s + 'px';
-        bildfeld.style.left = Math.round((w - s) / 2) + 'px';
-        bildfeld.style.top = Math.max(0, Math.round((h - BAND * u - s) / 2)) + 'px';
-      }
       var b = Math.round(cv.clientWidth * Math.min(window.devicePixelRatio || 1, 2));
       if (b > 0 && cv.width !== b) { cv.width = b; cv.height = b; }
       bild();
@@ -273,10 +258,8 @@
       if (!st.sichtbar) { return; }
       var dt = zuletzt ? Math.min(64, t - zuletzt) : 16;
       zuletzt = t;
-      if (!st.zieh && !ruhig()) { st.az += 0.006 * dt / 16.67; }
-      // Die Ansicht wechselt von selbst, nicht waehrend man die Flaeche haelt.
-      // Nach einem Tipp auf eine Ansicht liegt gewechselt in der Zukunft: sie bleibt dann laenger stehen.
-      if (!st.zieh && !ruhig() && t - gewechselt > WECHSEL) { gewechselt = t; setzeModus(st.modus === '3d' ? 'plotter' : '3d'); }
+      // Sie dreht sich von selbst, nicht waehrend man die Flaeche oder ihr Band haelt.
+      if (!st.zieh && !st.band && !ruhig()) { st.az += 0.006 * dt / 16.67; }
       bild();
       lauf = requestAnimationFrame(schritt);
     }
@@ -302,16 +285,15 @@
       if (navigator.vibrate) { navigator.vibrate(8); }   // Android: ein winziger Ruck; iOS kann das im Browser nicht
     }
     function drehe2(x, y) {
-      var z = st.zieh, k = 3.2 / cv.clientWidth;
+      var z = st.zieh, k = proPx();
       st.az = z.az - (x - z.x) * k;
       st.el = Math.max(-1.45, Math.min(1.45, z.el + (y - z.y) * k));
       bild();
     }
-    // Nach dem Loslassen dreht sie weiter; die Ansicht wechselt erst wieder nach einer Pause.
+    // Nach dem Loslassen dreht sie weiter.
     function los() {
       if (!st.zieh) { return; }
       st.zieh = null;
-      gewechselt = performance.now();
       box.classList.remove('zf--zieht');
     }
     cv.addEventListener('pointerdown', function (e) {
@@ -373,48 +355,43 @@
       st.az += d[0]; st.el = Math.max(-1.45, Math.min(1.45, st.el + d[1])); bild();
     });
 
-    // Die Tafel. Ihre Texte schreibt anzeigen() fort; "number" sind die beiden Ansichten als Knoepfe.
-    tafel = window.feedPlate(box, { label: 'z-fighting', ref: 'n\u00b0 06 / a', title: 'enneper', sub: 'axis', value: '000\u00b0 / +00\u00b0' });
+    // Die Tafel: auf der Buehne die Flaeche, darueber die vier Eckwinkel, die beim Greifen in ihre
+    // runden Ecken springen (style.css); darunter die vier Zeilen.
+    tafel = window.feedPlate(box);
     box.classList.add('zf');
-    tafel.parts.number.setAttribute('role', 'group');
-    tafel.parts.number.setAttribute('aria-label', 'view');
-    [['3d', '3d', '3d view'], ['plotter', 'plot', 'plotter view']].forEach(function (a, i) {
-      var b = el('button', 'zf__ansicht', a[1]);
-      b.type = 'button';
-      b.setAttribute('aria-label', a[2]);
-      b.addEventListener('click', function () {
-        setzeModus(a[0]);
-        gewechselt = performance.now() + GEWAEHLT - WECHSEL;   // die gewaehlte Ansicht bleibt GEWAEHLT ms
-      });
-      if (i) { tafel.parts.number.appendChild(el('span', 'zf__strich', '/')); }
-      tafel.parts.number.appendChild(b);
-      knopf[a[0]] = b;
-    });
-
-    // Das Quadrat auf der Buehne: die Flaeche, darueber die vier Eckwinkel, die beim Greifen
-    // in ihre runden Ecken springen (style.css), daneben die Skalen. Alles ausser der Flaeche
-    // laesst den Finger durch (touch-action: pan-y, keine Handler): dort scrollt die Seite.
-    bildfeld = el('div', 'zf__bild');
-    bildfeld.appendChild(cv);
+    tafel.stage.appendChild(cv);
     ['ol', 'or', 'ul', 'ur'].forEach(function (ecke) {
       var e = el('span', 'zf__ecke zf__ecke--' + ecke);
       e.setAttribute('aria-hidden', 'true');
-      bildfeld.appendChild(e);
+      tafel.stage.appendChild(e);
     });
-    ['links', 'rechts'].forEach(function (seite) {
-      var l = el('span', 'zf__leiter zf__leiter--' + seite), m = el('span', 'zf__marke');
-      l.setAttribute('aria-hidden', 'true');
-      l.appendChild(m);
-      bildfeld.appendChild(l);
-      leitern.push(m);
-    });
-    band = el('span', 'zf__band');
-    band.setAttribute('aria-hidden', 'true');
-    band.appendChild(el('span', 'zf__striche'));
-    band.appendChild(el('span', 'zf__zeiger'));
-    band.appendChild(el('span', 'zf__hinweis', 'drag to turn'));
-    bildfeld.appendChild(band);
-    tafel.stage.appendChild(bildfeld);
+
+    // turn: dasselbe Drehen wie seitwaerts an der Flaeche (nach rechts ziehen: az wird kleiner).
+    // Wer das Band haelt, haelt auch die Flaeche an.
+    zeile.turn = tafel.row({ name: 'turn', value: '000\u00b0', dial: {
+      turn: function (dx) { st.az -= dx * proPx(); bild(); },
+      grab: function () { st.band = true; },
+      release: function () { st.band = false; },
+      key: 12
+    } });
+
+    // Die beiden Regler als Schieber mit Grenzen; gerechnet wird mit dem Wert des Schiebers.
+    zeile.bits = tafel.row({ name: 'depth buffer', range: {
+      min: BITS.min, max: BITS.max, step: 1, value: BITS.start, ends: [String(BITS.min), String(BITS.max)],
+      text: function (v) { return v + ' bit'; },
+      change: function (v) { st.bits = v; bild(); }
+    } });
+    zeile.kipp = tafel.row({ name: 'copy rotated', range: {
+      min: KIPP.min, max: KIPP.max, step: 0.01, ticks: 0.1, value: KIPP.start, ends: ['0\u00b0', '0.8\u00b0'],
+      text: function (v) { return v.toFixed(2) + '\u00b0'; },
+      change: function (v) { st.kipp = v; bild(); }
+    } });
+
+    // view: wechselt nur, wenn man den Schalter umlegt.
+    zeile.view = tafel.row({ name: 'view', toggle: ['3d', 'plot'], value: '3d', pick: function (c) {
+      setzeModus(c === '3d' ? '3d' : 'plotter');
+    } });
+    anzeigen();
 
     // Nur rechnen, solange der Post zu sehen ist.
     new IntersectionObserver(function (es) {

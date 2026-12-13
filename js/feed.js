@@ -317,50 +317,278 @@
   // Ein interaktives Stueck im Post ("app"): src ist ein Skript in feed/apps/, das sich als
   // window.feedApps[<Name der Datei>] eintraegt und ein Feld fuellt. Bis es kurz vor dem Bild
   // geladen ist, steht dort sein Vorschaubild (poster), in Breite und Hoehe der App.
-  // Die Tafel: der gemeinsame Rahmen der interaktiven Stuecke (feed/apps/), nach Art einer
-  // "micrographic": Kopfzeile, Buehne, Fusszeile mit Titel und Angaben. Die Angaben sind keine
-  // Zierde, sondern Anzeigen: die App schreibt mit set() hinein, was gerade gilt (Winkel, Punkte),
-  // und daran sieht man, dass das Stueck lebt. Eine App ruft
-  //   var tafel = window.feedPlate(box, { label, ref, title, number, sub, value });
-  // und baut ihr Bild in tafel.stage. tafel.set('value', 'axis 45°') aendert einen Text;
-  // tafel.parts.<name> ist das Element dazu (fuer eigene Knoepfe oder Klassen).
-  // Alle Masse sind in cqw, die Tafel waechst also mit dem Post wie ein Bild.
-  function plate(box, opts) {
-    var names = ['label', 'ref', 'title', 'number', 'sub', 'value'];
-    var parts = {};
+  // Die Tafel: der gemeinsame Rahmen der interaktiven Stuecke (feed/apps/), im Stil der Seite:
+  // oben das Bild (die Buehne, mit dem Seitenverhaeltnis des Posts und den Ecken der Bilder),
+  // darunter Zeilen in der Schrift der Seite. Jede Zeile ist eine Anzeige oder ein Griff,
+  // nichts ist Zierde:
+  //   tafel.row({ name: 'score', value: '0' })
+  //       Anzeige in einer Zeile: "name ...... wert" (gepunktete Linie; alle Namen in einer Spalte)
+  //   tafel.row({ name: 'turn', value: '335°', dial: { turn: function (dx) {...},
+  //               grab: fn, release: fn, key: 12 } })
+  //       Stellband ohne Ende, zwei Zeilen: oben Name und Wert, darunter ueber die ganze Breite
+  //       ein Band aus Strichen mit festem Zeiger, das man seitwaerts zieht (dx in px; Pfeiltasten:
+  //       key px). slide(px) schiebt das Band, wenn sich der Wert von selbst aendert.
+  //   tafel.row({ name: 'depth buffer', range: { min: 9, max: 20, step: 1, ticks: 1, value: 16,
+  //               ends: ['9', '20'], text: function (v) {...}, change: function (v) {...} } })
+  //       Schieber mit Grenzen, zwei Zeilen: oben Name und Wert (text(v), sonst die Zahl), darunter
+  //       eine feine Linie von Ende zu Ende, ein Strich je ticks (sonst je step), die Enden leise
+  //       daneben, ein Griff in Tinte beim Wert. Griff oder Linie seitwaerts ziehen, auf die Linie
+  //       tippen springt dorthin, Pfeiltasten ein step, Bild auf/ab ein ticks, Pos1/Ende die Grenzen.
+  //       change(v) nur, wenn der Nutzer den Wert aendert; to(v) setzt ihn von aussen.
+  //   tafel.row({ name: 'view', toggle: ['3d', 'plot'], value: '3d', pick: function (c) {...} })
+  //       Schalter zwischen zwei Moeglichkeiten, eine Zeile: Name, dann "3d [schalter] plot", die
+  //       geltende in Tinte. Ein echtes <input type="checkbox" switch> in einem <label>: so tickt
+  //       Safari auf dem iPhone, wenn ein Finger ihn umlegt. set(c) stellt ihn von aussen.
+  // Jede Zeile gibt { el, set(text), slide(px), to(v) } zurueck (was nicht passt, tut nichts);
+  // set schreibt den Wert, beim Schalter: welche Moeglichkeit gilt.
+  // Senkrecht scrollt man ueber alle Zeilen hinweg (touch-action: pan-y); Griffe nehmen den Finger
+  // erst, wenn er deutlich seitwaerts geht. Haptik nur auf Android (navigator.vibrate) und auf dem
+  // iPhone ueber den Schalter, nie am Desktop und nie mit "Bewegung reduzieren".
+  function ruhe() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+  function zucken(ms) {
+    if (typeof navigator.vibrate !== 'function' || ruhe()) { return; }
+    if (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches) { return; }
+    try { navigator.vibrate(ms); } catch (err) { /* Haptik darf nie stoeren */ }
+  }
+
+  // Ziehen an einem Griff mit Maus, Stift oder Finger. Maus und Stift greifen sofort. Beim Finger
+  // entscheidet der erste deutliche Schritt: seitwaerts greift, senkrecht gehoert der Seite (der
+  // Browser scrollt, touch-action: pan-y). h.down(e, sofort), h.move(x, dx), h.up(e, art) mit
+  // art 'tap' (Finger kurz, ohne zu ziehen), 'drag' oder 'cancel'.
+  function grip(target, line, h) {
+    var held = null;
+    function end(e, art) {
+      held = null;
+      line.classList.remove('plate__wide--held');
+      if (h.up) { h.up(e, art); }
+    }
+    target.addEventListener('pointerdown', function (e) {
+      if (e.button || held) { return; }
+      var sofort = e.pointerType !== 'touch';
+      held = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, los: sofort, weg: false };
+      try { target.setPointerCapture(e.pointerId); } catch (err) { /* geht auch ohne */ }
+      line.classList.add('plate__wide--held');
+      if (h.down) { h.down(e, sofort); }
+    });
+    target.addEventListener('pointermove', function (e) {
+      if (!held || e.pointerId !== held.id) { return; }
+      if (!held.los) {
+        var ax = Math.abs(e.clientX - held.x0), ay = Math.abs(e.clientY - held.y0);
+        if (ax < 6 && ay < 6) { return; }
+        if (ay >= ax) { end(e, 'cancel'); return; }   // senkrecht: die Seite scrollt
+        held.los = true;
+      }
+      var dx = e.clientX - held.x;
+      held.x = e.clientX;
+      if (dx) { held.weg = true; h.move(e.clientX, dx); }
+    });
+    target.addEventListener('pointerup', function (e) {
+      if (held && e.pointerId === held.id) { end(e, held.weg ? 'drag' : 'tap'); }
+    });
+    target.addEventListener('pointercancel', function (e) {
+      if (held && e.pointerId === held.id) { end(e, 'cancel'); }
+    });
+  }
+
+  function plate(box) {
     var root = el('div', 'plate');
-    var head = el('div', 'plate__head');
     var stage = el('div', 'plate__stage');
-    var foot = el('div', 'plate__foot');
-    var line = el('div', 'plate__line');
+    var rows = el('div', 'plate__rows');
     var old = box.querySelector('.post__app-poster');
-    var i;
-    opts = opts || {};
-    for (i = 0; i < names.length; i++) { parts[names[i]] = el('span', 'plate__' + names[i], opts[names[i]] || ''); }
-    head.appendChild(el('span', 'plate__mark'));
-    head.appendChild(parts.label);
-    head.appendChild(parts.ref);
-    foot.appendChild(parts.title);
-    foot.appendChild(parts.number);
-    line.appendChild(parts.sub);
-    line.appendChild(el('span', 'plate__dots'));
-    line.appendChild(parts.value);
-    foot.appendChild(line);
-    root.appendChild(head);
-    root.appendChild(stage);
-    root.appendChild(foot);
-    parts.head = head; parts.foot = foot; parts.line = line; parts.root = root;
+    stage.style.aspectRatio = box.style.aspectRatio;
+    box.style.aspectRatio = '';
     if (old) { box.removeChild(old); }
     box.classList.add('post__app--plate');
+    root.appendChild(stage);
+    root.appendChild(rows);
     box.appendChild(root);
-    return {
-      stage: stage,
-      parts: parts,
-      set: function (name, text) { if (parts[name] && parts[name].textContent !== text) { parts[name].textContent = text; } }
-    };
+
+    var ends = [0, 0];
+    function nothing() {}
+
+    // Anzeige: Name, gepunktete Linie, Wert, im gemeinsamen Gitter
+    function readout(o) {
+      var line = el('div', 'plate__row');
+      var value = el('span', 'plate__value');
+      line.appendChild(el('span', 'plate__name', o.name));
+      line.appendChild(el('span', 'plate__dots'));
+      line.appendChild(value);
+      rows.appendChild(line);
+      function set(text) { if (value.textContent !== text) { value.textContent = text; } }
+      set(o.value || '');
+      return { el: line, set: set, slide: nothing, to: nothing };
+    }
+
+    // Schalter: der Finger trifft das Label, das den (unsichtbaren) Schalter enthaelt
+    function toggle(o) {
+      var line = el('div', 'plate__wide plate__wide--toggle');
+      var label = el('label', 'plate__toggle');
+      var input = el('input', 'plate__check');
+      var drawn = el('span', 'plate__switch');
+      input.type = 'checkbox';
+      input.setAttribute('role', 'switch');
+      if (!ruhe()) { input.setAttribute('switch', ''); }   // iPhone: tickt beim Umlegen
+      input.setAttribute('aria-label', o.name + ': ' + o.toggle[1]);
+      drawn.setAttribute('aria-hidden', 'true');
+      drawn.appendChild(el('span', 'plate__knob'));
+      label.appendChild(input);
+      label.appendChild(el('span', 'plate__side plate__side--a', o.toggle[0]));
+      label.appendChild(drawn);
+      label.appendChild(el('span', 'plate__side plate__side--b', o.toggle[1]));
+      line.appendChild(el('span', 'plate__name', o.name));
+      line.appendChild(label);
+      rows.appendChild(line);
+      input.addEventListener('change', function () {
+        zucken(12);
+        if (o.pick) { o.pick(o.toggle[input.checked ? 1 : 0]); }
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); input.click(); }
+      });
+      function set(c) { input.checked = c === o.toggle[1]; }
+      set(o.value || o.toggle[0]);
+      return { el: line, set: set, slide: nothing, to: nothing };
+    }
+
+    // Stellband und Schieber: oben Name und Wert, darunter der Griff ueber die ganze Breite
+    function wide(o) {
+      var line = el('div', 'plate__wide');
+      var head = el('div', 'plate__head');
+      var value = el('span', 'plate__value');
+      var ctl = el('div', o.range ? 'plate__range' : 'plate__dial');
+      head.appendChild(el('span', 'plate__name', o.name));
+      head.appendChild(value);
+      line.appendChild(head);
+      line.appendChild(ctl);
+      rows.appendChild(line);
+      ctl.tabIndex = 0;
+      ctl.setAttribute('role', 'slider');
+      ctl.setAttribute('aria-label', o.name);
+      function set(text) {
+        if (value.textContent !== text) { value.textContent = text; }
+        ctl.setAttribute('aria-valuetext', text);
+      }
+      var api = { el: line, set: set, slide: nothing, to: nothing };
+      if (o.dial) { dial(o.dial, line, ctl, api); set(o.value || ''); }
+      else { range(o.range, line, ctl, api, set); }
+      return api;
+    }
+
+    // Das Band ohne Ende: Striche, die man seitwaerts zieht; leise Pfeile an den Enden sagen,
+    // dass es in beide Richtungen weitergeht.
+    function dial(d, line, ctl, api) {
+      var tape = el('span', 'plate__tape');
+      var links = el('span', 'plate__arrow', '‹'), rechts = el('span', 'plate__arrow', '›');
+      links.setAttribute('aria-hidden', 'true');
+      rechts.setAttribute('aria-hidden', 'true');
+      ctl.appendChild(links);
+      ctl.appendChild(tape);
+      ctl.appendChild(rechts);
+      grip(ctl, line, {
+        down: function () { if (d.grab) { d.grab(); } },
+        move: function (x, dx) { d.turn(dx); },
+        up: function () { if (d.release) { d.release(); } }
+      });
+      ctl.addEventListener('keydown', function (e) {
+        var s = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+        if (!s) { return; }
+        e.preventDefault();
+        d.turn(s * (d.key || 12));
+      });
+      api.slide = function (px) { tape.style.setProperty('--x', px + 'px'); };
+    }
+
+    // Der Schieber mit Grenzen. Gerechnet wird mit Vielfachen von step ab min.
+    function range(r, line, ctl, api, set) {
+      var step = r.step || 1, tick = r.ticks || step, span = r.max - r.min;
+      var dec = Math.max(places(step), places(r.min));
+      var track = el('span', 'plate__track'), handle = el('span', 'plate__handle');
+      var cur = null, amGriff = false, versatz = 0, k, n = Math.round(span / tick);
+      var text = r.text || function (v) { return String(v); };
+      function places(x) { var s = String(x), i = s.indexOf('.'); return i < 0 ? 0 : s.length - i - 1; }
+      function fang(v) {
+        v = Math.max(r.min, Math.min(r.max, v));
+        return +(r.min + Math.round((v - r.min) / step) * step).toFixed(dec);
+      }
+      function strich(v) { return Math.floor((v - r.min) / tick + 1e-6); }
+      for (k = 0; k <= n; k++) {
+        var t = el('span', 'plate__tick');
+        t.style.left = Math.min(100, k * tick / span * 100) + '%';
+        track.appendChild(t);
+      }
+      track.appendChild(handle);
+      var a = (r.ends && r.ends[0]) || String(r.min), b = (r.ends && r.ends[1]) || String(r.max);
+      ctl.appendChild(el('span', 'plate__end', a));
+      ctl.appendChild(track);
+      ctl.appendChild(el('span', 'plate__end plate__end--b', b));
+      // Die Enden aller Schieber gleich breit (die Schrift hat feste Breite): die Linien fluchten.
+      ends[0] = Math.max(ends[0], a.length);
+      ends[1] = Math.max(ends[1], b.length);
+      rows.style.setProperty('--plate-end-a', ends[0] + 'ch');
+      rows.style.setProperty('--plate-end-b', ends[1] + 'ch');
+      ctl.setAttribute('aria-valuemin', r.min);
+      ctl.setAttribute('aria-valuemax', r.max);
+      function zeige() {
+        handle.style.left = ((cur - r.min) / span * 100) + '%';
+        ctl.setAttribute('aria-valuenow', cur);
+        set(text(cur));
+      }
+      function to(v) { cur = fang(v); zeige(); }
+      // Vom Nutzer: Wert setzen und melden; auf Android ein Hauch, wenn er einen Strich kreuzt.
+      function stelle(v, fuehlen) {
+        v = fang(v);
+        if (v === cur) { return; }
+        if (fuehlen && strich(v) !== strich(cur)) { zucken(4); }
+        cur = v;
+        zeige();
+        if (r.change) { r.change(cur); }
+      }
+      function bei(x) {
+        var b = track.getBoundingClientRect();
+        return r.min + (x - b.left) / (b.width || 1) * span;
+      }
+      // Wer den Griff trifft (22 px um ihn), zieht ihn mit dem Abstand, den er hatte; wer daneben
+      // trifft, holt ihn her: die Maus sofort, der Finger beim Tippen oder beim ersten Schritt.
+      grip(ctl, line, {
+        down: function (e, sofort) {
+          var b = track.getBoundingClientRect(), hx = b.left + (cur - r.min) / span * b.width;
+          amGriff = Math.abs(e.clientX - hx) <= 22;
+          versatz = amGriff ? hx - e.clientX : 0;
+          if (sofort && !amGriff) { stelle(bei(e.clientX), false); }
+        },
+        move: function (x) { stelle(bei(x + versatz), true); },
+        up: function (e, art) {
+          if (art === 'tap' && !amGriff) { stelle(bei(e.clientX), true); }
+        }
+      });
+      ctl.addEventListener('keydown', function (e) {
+        var d = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -tick, PageUp: tick }[e.key];
+        var v = e.key === 'Home' ? r.min : e.key === 'End' ? r.max : d ? cur + d : null;
+        if (v === null) { return; }
+        e.preventDefault();
+        stelle(v, false);
+      });
+      api.to = to;
+      to(r.value === undefined ? r.min : r.value);
+    }
+
+    function row(o) {
+      if (o.toggle) { return toggle(o); }
+      if (o.dial || o.range) { return wide(o); }
+      return readout(o);
+    }
+    return { stage: stage, row: row };
   }
   window.feedPlate = plate;
 
+  // Apps und ihre Vorschaubilder tragen dieselbe Nummer wie dieses Skript (?v=, post/version.txt):
+  // sonst zeigt ein Geraet nach einer Aenderung noch tagelang die alte App im neuen Rahmen.
+  var STAND = (function () {
+    var m = document.currentScript && /[?&]v=(\d+)/.exec(document.currentScript.src || '');
+    return m ? '?v=' + m[1] : '';
+  })();
   var apps = {};
   function buildApp(item, base) {
     var box = el('div', 'post__app');
@@ -371,14 +599,14 @@
       poster = el('img', 'post__app-poster');
       poster.alt = item.alt || '';
       poster.loading = 'lazy';
-      poster.src = base + item.poster;
+      poster.src = base + item.poster + STAND;
       box.appendChild(poster);
     }
     function start() {
       if (!apps[name]) {
         apps[name] = new Promise(function (resolve, reject) {
           var script = document.createElement('script');
-          script.src = base + item.src;
+          script.src = base + item.src + STAND;
           script.onload = resolve;
           script.onerror = reject;
           document.head.appendChild(script);

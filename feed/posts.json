@@ -1,6 +1,22 @@
 {
   "posts": [
     {
+      "id": "20261213-190000",
+      "date": "2026-12-13T19:00:00+01:00",
+      "text": "a small game in the feed. keep the ink off the four squares.",
+      "media": [
+        {
+          "type": "app",
+          "src": "apps/blots.js",
+          "width": 1,
+          "height": 1,
+          "poster": "apps/blots.jpg",
+          "alt": "A small pixel game: red ink drops fall towards four blue squares"
+        }
+      ],
+      "draft": true
+    },
+    {
       "id": "20261212-173544",
       "date": "2026-12-12T17:35:44+01:00",
       "text": "Weissenberge, 8766 Matt",
@@ -38,13 +54,13 @@
     {
       "id": "20261212-005053",
       "date": "2026-12-12T00:50:53+01:00",
-      "text": "z-fighting, live in the feed. grab the surface and turn it.",
+      "text": "[z-fighting](https://z-fighting.gianlucasavino.com), demo interactive media post",
       "media": [
         {
           "type": "app",
           "src": "apps/z-fighting.js",
-          "width": 4,
-          "height": 5,
+          "width": 1,
+          "height": 1,
           "poster": "apps/z-fighting.jpg",
           "alt": "An Enneper surface fighting its own copy for the same depth"
         }

@@ -212,7 +212,8 @@ img.post__media, video.post__media { border-radius: 8px; }
    aussen in ihre runden Ecken, schiessen ein wenig ueber und rasten ein. Sie liegen auf dem Papier
    der Flaeche und haben darum wie sie feste Farben (die Tinte des Plots), in beiden Modi sichtbar.
    Abstand vom Rand: der Schwund der Flaeche (1.5 % je Seite) plus 4px. Loslassen: weich zurueck.
-   In der Tafel liegen Flaeche und Eckwinkel im Quadrat .zf__bild, nicht im ganzen Post. */
+   In der Tafel liegen Flaeche und Eckwinkel auf der Buehne (.plate__stage), die Zeilen darunter.
+   Die Flaeche behaelt ihr festes Papier wie ein Bild, auch im Dunkeln. */
 .zf--zieht canvas { cursor: grabbing; transform: scale(0.97); transition: transform 0.4s cubic-bezier(0.3, 1.7, 0.45, 1); }
 .zf__ecke {
   position: absolute; width: 14px; height: 14px; border: 0 solid #1b1b1d; pointer-events: none;
@@ -224,122 +225,103 @@ img.post__media, video.post__media { border-radius: 8px; }
 .zf__ecke--ur { bottom: calc(1.5% + 4px); right: calc(1.5% + 4px); border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 7px; --x: 8px; --y: 8px; }
 .zf--zieht .zf__ecke { opacity: 1; transform: translate(0, 0); transition: transform 0.42s cubic-bezier(0.3, 2, 0.45, 1), opacity 0.08s ease; }
 @media (prefers-reduced-motion: reduce) { .post__app canvas, .zf__ecke { transition: none !important; } }
-/* z-fighting in der Tafel (feed/apps/z-fighting.js). Das Quadrat setzt das Skript (Groesse, Lage),
-   die Skalen haengen in cqw daran: unten das Band, das mit dem Azimut gleitet (--zf-x, --zf-grad
-   aus dem Skript), unter einer festen Marke; links und rechts je eine Leiter von +90 bis -90 Grad,
-   deren Marke auf der Hoehe steht. Leise, solange niemand greift, kraeftig beim Drehen.
-   Die Flaeche behaelt ihr festes Papier wie ein Bild; im Dunkeln liegt sie als helles Blatt
-   auf der dunklen Tafel. Ueber allem ausser der Flaeche scrollt die Seite (pan-y). */
-.zf .plate, .zf .plate__stage { touch-action: pan-y; }
-.zf__bild { position: absolute; top: 0; left: 0; }
-.zf__leiter, .zf__band { position: absolute; color: var(--leise); pointer-events: none; transition: color 0.2s ease; }
-.zf--zieht .zf__leiter, .zf--zieht .zf__band { color: var(--tinte); }
-/* Leiter: ein Strich je 15 Grad, laengere bei +90, 0 und -90; 1px mehr, damit der letzte zu sehen ist */
-.zf__leiter {
-  top: 0; width: 2.6cqw; height: calc(100% + 1px); border-left: 1px solid currentColor;
+/* Die Tafel (feed.js, plate): der gemeinsame Rahmen der interaktiven Stuecke, im Stil der Seite.
+   Oben das Bild (die Buehne) mit den Ecken der Bilder, darunter Zeilen in der einen Schrift und
+   Groesse der Seite, Name leise, Wert in Tinte. Nichts ist fett, nichts gross.
+   Anzeigen stehen in einer Zeile mit gepunkteter Linie. Griffe haben zwei Zeilen: oben Name und
+   Wert, darunter ueber die ganze Breite der Griff, 44px hoch, damit der Finger ihn trifft.
+   Senkrecht scrollt man ueber alles hinweg; was die Buehne mit dem Finger macht, regelt die App. */
+.post__app--plate { overflow: visible; border-radius: 0; }
+.plate { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.plate__stage { position: relative; border-radius: 8px; overflow: hidden; margin: 0 0 0.6rem; }
+/* Ein Gitter fuer alle Zeilen: die Namen der Anzeigen bilden eine Spalte, so fangen alle Linien
+   gleich an. Griffe gehen ueber alle drei Spalten. */
+.plate__rows { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 0.7rem; white-space: nowrap; }
+.plate__row { display: contents; }
+.plate__rows > .plate__row > * { min-height: 1.55rem; display: flex; align-items: center; }
+.plate__value { justify-content: flex-end; }
+.plate__name { color: var(--leise); }
+.plate__rows > .plate__row > .plate__dots { min-height: 0; height: 0; border-bottom: 1px dotted var(--matt); }
+@media (pointer: coarse) { .plate__rows > .plate__row > * { min-height: 2.2rem; } }
+.plate__wide { grid-column: 1 / -1; min-width: 0; margin-top: 0.7rem; }
+.plate__wide:first-child { margin-top: 0; }
+.plate__head { display: flex; justify-content: space-between; gap: 1rem; }
+/* Das Stellband ohne Ende: feine Striche alle 6px, laengere alle 30px, in der Mitte ein fester
+   Zeiger in Tinte, an den Enden leise Pfeile. --x schiebt die Striche (row.slide). */
+.plate__dial, .plate__range {
+  display: flex; align-items: center; height: 44px; outline: none; touch-action: pan-y; cursor: ew-resize;
+}
+.plate__dial { gap: 0.4rem; }
+.plate__arrow { flex: none; color: var(--matt); }
+.plate__tape {
+  position: relative; flex: 1; align-self: stretch; color: var(--matt);
   background:
-    linear-gradient(currentColor 0 1px, transparent 1px) 0 0 / 100% 50% repeat-y,
-    linear-gradient(currentColor 0 1px, transparent 1px) 0 0 / 55% calc(100% / 12) repeat-y;
+    linear-gradient(to right, currentColor 0 1px, transparent 1px) var(--x, 0) 50% / 30px 0.8rem repeat-x,
+    linear-gradient(to right, currentColor 0 1px, transparent 1px) var(--x, 0) 50% / 6px 0.4rem repeat-x;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
 }
-.zf__leiter--links { right: calc(100% + 2.2cqw); transform: scaleX(-1); }
-.zf__leiter--rechts { left: calc(100% + 2.2cqw); }
-.zf__marke {
-  position: absolute; left: -1.2cqw; width: calc(100% + 1.2cqw); height: 2px; margin-top: -1px;
-  background: var(--tinte);
+.plate__tape::after { content: ""; position: absolute; top: calc(50% - 0.6rem); height: 1.2rem; left: 50%; width: 1px; background: var(--tinte); }
+.plate__wide--held .plate__tape, .plate__dial:focus-visible .plate__tape { color: var(--leise); }
+.plate__dial:focus-visible .plate__arrow, .plate__range:focus-visible .plate__end { color: var(--blau); }
+@media (hover: hover) { .plate__dial:hover .plate__tape { color: var(--leise); } }
+/* Der Schieber mit Grenzen: eine feine Linie von Ende zu Ende, ein Strich je Schritt, die Grenzen
+   leise daneben, der Griff in Tinte beim Wert (feed.js setzt left in %). */
+.plate__range { gap: 0.9rem; }
+.plate__end { flex: none; min-width: var(--plate-end-a); color: var(--leise); }
+.plate__end--b { min-width: var(--plate-end-b); text-align: right; }
+.plate__track { position: relative; flex: 1; align-self: stretch; }
+.plate__track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--matt); }
+.plate__tick { position: absolute; top: calc(50% - 4px); width: 1px; height: 9px; margin-left: -0.5px; background: var(--matt); }
+.plate__handle {
+  position: absolute; top: calc(50% - 10px); width: 5px; height: 21px; margin-left: -2.5px;
+  background: var(--tinte); border-radius: 1px; transition: left 0.08s ease-out;
 }
-/* Band: ein Strich je 5 Grad, laengere je 15 und 45 Grad; es haengt an einer feinen Linie */
-.zf__band { top: calc(100% + 1.8cqw); left: 0; right: 0; height: 7.6cqw; }
-.zf__striche {
-  position: absolute; top: 0; left: 0; right: 0; height: 3.4cqw; border-top: 1px solid currentColor;
-  background:
-    linear-gradient(to right, currentColor 0 1px, transparent 1px) var(--zf-x, 0) 0 / calc(var(--zf-grad, 1px) * 45) 100% repeat-x,
-    linear-gradient(to right, currentColor 0 1px, transparent 1px) var(--zf-x, 0) 0 / calc(var(--zf-grad, 1px) * 15) 62% repeat-x,
-    linear-gradient(to right, currentColor 0 1px, transparent 1px) var(--zf-x, 0) 0 / calc(var(--zf-grad, 1px) * 5) 32% repeat-x;
+.plate__wide--held .plate__handle { transition: none; }
+.plate__wide--held .plate__track::before { border-color: var(--leise); }
+.plate__wide--held .plate__tick { background: var(--leise); }
+@media (hover: hover) {
+  .plate__range:hover .plate__track::before { border-color: var(--leise); }
+  .plate__range:hover .plate__tick { background: var(--leise); }
 }
-.zf__zeiger { position: absolute; top: -1.2cqw; left: 50%; width: 2px; height: 4.6cqw; margin-left: -1px; background: var(--tinte); }
-.zf__hinweis { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 2.6cqw; letter-spacing: 0.12em; color: var(--tinte); }
-/* Die beiden Ansichten in der Fusszeile: Text der Tafel, die gewaehlte eingefaerbt */
-.zf__ansicht {
-  font: inherit; letter-spacing: inherit; text-transform: inherit; line-height: 1;
-  color: inherit; background: none; border: 0; border-radius: 0; margin: 0; padding: 0.7cqw 1cqw;
-  cursor: pointer; touch-action: manipulation; -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
+/* Der Schalter: ein echtes Kaestchen (input, unsichtbar, fuer Tastatur, Vorleser und das Ticken
+   auf dem iPhone) unter einer eigenen Zeichnung wie .button: feiner Rahmen, 2px Ecken, ein kleiner
+   gefuellter Knopf, der zur geltenden Seite gleitet; die geltende Seite in Tinte. */
+.plate__wide--toggle { display: flex; justify-content: space-between; align-items: center; margin-top: 0.4rem; }
+.plate__toggle { position: relative; display: flex; align-items: center; gap: 0.6rem; min-height: 44px; padding-left: 1.2rem; cursor: pointer; }
+.plate__check { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.plate__side { color: var(--leise); }
+.plate__check:not(:checked) ~ .plate__side--a, .plate__check:checked ~ .plate__side--b { color: var(--tinte); }
+.plate__switch { position: relative; flex: none; width: 32px; height: 18px; border: 1px solid var(--knopf); border-radius: 2px; }
+.plate__knob {
+  position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 1px;
+  background: var(--knopf); transition: transform 0.16s ease;
 }
-.zf__ansicht[aria-pressed="true"] { background: var(--tinte); color: var(--papier); }
-.zf__ansicht:focus-visible { outline: 1px solid var(--blau); outline-offset: 2px; }
-@media (hover: hover) { .zf__ansicht[aria-pressed="false"]:hover { text-decoration: underline; text-decoration-thickness: 2px; } }
-.zf__strich { margin: 0 0.4cqw; }
-@media (prefers-reduced-motion: reduce) { .zf__leiter, .zf__band { transition: none; } }
+.plate__check:checked ~ .plate__switch .plate__knob { transform: translateX(14px); }
+.plate__check:focus-visible ~ .plate__switch { outline: 1px solid var(--blau); outline-offset: 3px; }
+@media (hover: hover) { .plate__toggle:hover .plate__switch { background: var(--hauch); } }
+@media (prefers-reduced-motion: reduce) { .plate__knob, .plate__handle { transition: none; } }
 
-/* Die Tafel (feed.js, plate): der gemeinsame Rahmen der interaktiven Stuecke. Kopfzeile, Buehne,
-   Fusszeile; Versalien, fette Schrift, feine und kraeftige Linien, eine gepunktete Fuehrungslinie.
-   Alle Masse in cqw (Hundertstel der Postbreite), die Tafel waechst also wie ein Bild.
-   Ueber Kopf- und Fusszeile scrollt man immer; was die Buehne mit dem Finger macht, regelt die App. */
-.post__app--plate { container-type: inline-size; border-radius: 0; }
-.plate {
-  position: absolute; top: 0; right: 0; bottom: 0; left: 0; box-sizing: border-box;
-  display: flex; flex-direction: column; padding: 3.2cqw 3.6cqw 3.4cqw;
-  background: var(--papier); color: var(--tinte); border: 1px solid var(--tinte);
-  font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; line-height: 1; white-space: nowrap;
-  -webkit-user-select: none; user-select: none; touch-action: pan-y;
+/* blots (feed/apps/blots.js): das Feld in grossen Pixeln liegt mittig auf der Buehne, deren Grund
+   dieselbe Flaeche ist. Nur waehrend des Spiels nimmt die Leinwand den Finger (touch-action: none);
+   in Ruhe, Pause und am Ende scrollt man darueber hinweg. Knoepfe auf Papier, damit sie lesbar sind. */
+.bl .plate__stage { background: var(--flaeche); touch-action: pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.bl .bl__feld {
+  position: absolute; width: auto; height: auto; border-radius: 0; background: var(--flaeche);
+  touch-action: pan-y; cursor: default; transition: none; image-rendering: pixelated;
 }
-.plate__head {
-  display: flex; align-items: center; gap: 2cqw; font-size: 3.5cqw;
-  padding-bottom: 2.4cqw; border-bottom: 1px solid var(--tinte);
+.bl--spiel .bl__feld { touch-action: none; cursor: crosshair; }
+.bl--pause .bl__feld { opacity: 0.45; }
+.bl__mitte {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem;
+  pointer-events: none; touch-action: pan-y;
 }
-.plate__ref { margin-left: auto; }
-/* Passkreuz: ein Kreis mit Fadenkreuz, wie auf einem Druckbogen */
-.plate__mark {
-  flex: none; width: 3.4cqw; height: 3.4cqw; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--tinte);
-  background:
-    linear-gradient(var(--tinte), var(--tinte)) center / 150% 1px no-repeat,
-    linear-gradient(var(--tinte), var(--tinte)) center / 1px 150% no-repeat;
-}
-.plate__stage { position: relative; flex: 1 1 0; min-height: 0; margin: 3cqw 0; }
-.plate__foot {
-  display: grid; grid-template-columns: 1fr auto; align-items: baseline; row-gap: 1.8cqw;
-  padding-top: 2.6cqw; border-top: 2px solid var(--tinte);
-}
-.plate__title { font-size: 8.6cqw; letter-spacing: 0; }
-.plate__number { font-size: 4.6cqw; text-align: right; }
-.plate__line { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 1.6cqw; font-size: 3.5cqw; }
-.plate__dots { flex: 1 1 0; height: 0; border-bottom: 2px dotted var(--tinte); transform: translateY(-0.2em); }
-
-/* halftone (feed/apps/halftone.js): ein Spiel auf der Tafel. Vor dem Start ein Bild, ueber das man
-   scrollt; erst im Spiel (.ht--live) nimmt die Buehne den Finger, Kopf- und Fusszeile nie.
-   Der Knopf in der Mitte ist ein Etikett in der Art der Tafel: Papier, feine Tintenlinie innen. */
-.ht .plate__stage { touch-action: pan-y; }
-.ht canvas {
-  position: absolute; top: 0; left: 0; border-radius: 0; cursor: default; transition: none;
-  -webkit-tap-highlight-color: var(--papier-klar);
-}
-.ht--live .plate__stage, .ht--live canvas { touch-action: none; cursor: crosshair; }
-.ht__panel {
-  position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4cqw;
-}
-.ht--live .ht__panel { display: none; }
-.ht__msg { margin: 0; padding: 1.3cqw 2cqw 1.1cqw; background: var(--tinte); color: var(--papier); font-size: 3.5cqw; }
-.ht__msg:empty { display: none; }
-.ht__btn, .ht__pause {
-  font: inherit; letter-spacing: inherit; text-transform: inherit; line-height: 1; color: var(--tinte);
-  border-radius: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: var(--papier-klar);
-}
-.ht__btn {
-  pointer-events: auto; font-size: 4.6cqw; padding: 2.4cqw 3.8cqw 2.2cqw; background: var(--papier); border: 0;
-  outline: 1px solid var(--tinte); outline-offset: -1cqw; transition: transform 0.12s ease;
-}
-.ht__btn:active { transform: scale(0.95); }
-.ht__btn:focus-visible { box-shadow: 0 0 0 0.8cqw var(--blau); }
-/* Pause in der Kopfzeile: nur im Spiel; der Rand nach aussen gezogen, damit die Zeile nicht waechst,
-   und eine unsichtbare Flaeche drumherum fuer den Finger. */
-.ht__pause {
-  display: none; position: relative; font-size: inherit; padding: 0.7cqw 1.2cqw 0.6cqw; margin: -0.7cqw 0;
-  background: none; border: 1px solid var(--tinte);
-}
-.ht__pause::before { content: ''; position: absolute; top: -2.4cqw; right: -1.6cqw; bottom: -2.4cqw; left: -1.6cqw; }
-.ht__pause:focus-visible { outline: 2px solid var(--blau); outline-offset: 1px; }
-.ht--live .ht__pause { display: block; }
-@media (prefers-reduced-motion: reduce) { .ht__btn { transition: none; } }
+.bl__mitte[hidden], .bl__zeile[hidden], .bl__pause[hidden] { display: none; }
+.bl__zeile { margin: 0; padding: 0.15rem 0.5rem; background: var(--papier); color: var(--tinte); border-radius: 2px; white-space: nowrap; }
+.bl__knopf { pointer-events: auto; background: var(--papier); touch-action: manipulation; }
+@media (hover: hover) { .bl .bl__knopf.button:not(:disabled):hover { background: linear-gradient(var(--hauch), var(--hauch)) var(--papier); } }
+.bl__pause { position: absolute; top: 0.6rem; right: 0.6rem; }
 
 /* Ton und Dateien */
 .post__audio { margin: 0 0 0.6rem; }
