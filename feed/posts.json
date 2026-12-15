@@ -1,22 +1,6 @@
 {
   "posts": [
     {
-      "id": "20261213-190000",
-      "date": "2026-12-13T19:00:00+01:00",
-      "text": "blots, a small typed game. demo interactive media post",
-      "media": [
-        {
-          "type": "app",
-          "src": "apps/blots.js",
-          "width": 1,
-          "height": 1,
-          "poster": "apps/blots.jpg",
-          "alt": "A small game drawn in typed characters: characters fall towards four bracket cells"
-        }
-      ],
-      "draft": true
-    },
-    {
       "id": "20261212-173544",
       "date": "2026-12-12T17:35:44+01:00",
       "text": "Weissenberge, 8766 Matt",
