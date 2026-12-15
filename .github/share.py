@@ -235,9 +235,20 @@ def font(size):
     return ImageFont.load_default()
 
 
+def share_of(item):
+    """Das eigens fuers Teilen gemachte Bild neben dem Standbild eines Videos oder einer App, falls es eines gibt."""
+    if item.get('type') not in ('video', 'app') or not item.get('poster'):
+        return None
+    path = os.path.join(FEED, os.path.splitext(item['poster'])[0] + '-share.jpg')
+    return path if os.path.exists(path) else None
+
+
 def picture_of(post):
-    """Die Datei, aus der das Vorschaubild wird: das erste Bild, sonst das Standbild eines Videos oder einer App."""
+    """Die Datei, aus der das Vorschaubild wird: das erste Bild, sonst das Standbild eines Videos oder einer App.
+    Liegt neben dem Standbild name.jpg ein name-share.jpg (1200 x 630), dann dieses."""
     for item in post.get('media', []):
+        if share_of(item):
+            return share_of(item)
         if item.get('type') == 'image' and not item['src'].lower().endswith('.svg'):
             return os.path.join(FEED, item['src'])
         if item.get('type') in ('video', 'app') and item.get('poster'):
@@ -736,6 +747,10 @@ def stamp(post, version=''):
     Fassung der Website. Das Vorschaubild bekommt den Stempel ohne Fassung: Messenger laden
     es nur neu, wenn es sich wirklich geaendert haben kann."""
     raw = json.dumps(post, sort_keys=True, ensure_ascii=False) + TEMPLATE + version
+    for item in post.get('media', []):
+        if share_of(item):
+            with open(share_of(item), 'rb') as file:
+                raw += hashlib.sha1(file.read()).hexdigest()
     return hashlib.sha1(raw.encode('utf-8')).hexdigest()
 
 
