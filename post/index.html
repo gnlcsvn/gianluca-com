@@ -22,7 +22,7 @@
   <!-- Die Nummer hinter v= ist die Fassung des Editors. Bei jeder Aenderung an
        Editor, Feed-Skript oder Stylesheet hier (dreimal) und in version.txt hochzaehlen:
        daran merkt eine schon geoeffnete App, dass es eine neuere Fassung gibt. -->
-  <link rel="stylesheet" href="../css/style.css?v=70">
+  <link rel="stylesheet" href="../css/style.css?v=71">
 </head>
 <body class="editor-page">
 
@@ -45,6 +45,8 @@
     <!-- Schritt 2: schreiben und absenden -->
     <form class="editor__form" id="post-form" hidden>
       <label class="editor__label" id="text-label" for="text">new post</label>
+      <!-- Mit Titel wird der Post ein Artikel: im Feed eine Karte, dazu eine eigene Seite unter writing/ -->
+      <input class="editor__input editor__title" id="title" type="text" placeholder="title (makes this an article)" aria-label="title" autocomplete="off" enterkeyhint="next">
       <textarea class="editor__input editor__text" id="text" rows="4"></textarea>
 
       <!-- Was angehaengt ist: je Datei ein Kaestchen mit Reihenfolge und Entfernen -->
@@ -95,7 +97,7 @@
     <div class="posts posts--editor" id="list"></div>
   </main>
 
-  <script src="../js/feed.js?v=70"></script>
-  <script src="../js/post.js?v=70"></script>
+  <script src="../js/feed.js?v=71"></script>
+  <script src="../js/post.js?v=71"></script>
 </body>
 </html>

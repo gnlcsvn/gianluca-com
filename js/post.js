@@ -23,6 +23,7 @@
   var refreshButton = byId('refresh');
   var textLabel = byId('text-label');
   var textInput = byId('text');
+  var titleInput = byId('title');
   var fileInput = byId('files');
   var mediaButton = byId('media-button');
   var attachmentList = byId('attachments');
@@ -53,6 +54,7 @@
   var tickTimer = null;
   var syncStart = 0;
   var fresh = {};                     // gerade hochgeladene Dateien: Pfad -> lokale Adresse
+  var cropper = null;                 // der offene Rahmen fuer den Ausschnitt ("cover"): {box, item}
 
   // ---------- kleine Helfer ----------
 
@@ -91,10 +93,12 @@
   function setBusy(value) {
     var buttons = document.querySelectorAll('#list button, #attachments button, #tools button, #cancel');
     var i;
+    if (value) { dropCropper(); }        // ein offener Ausschnitt ohne "save" gilt nicht
     busy = value;
     submitButton.disabled = value;
     draftButton.disabled = value;
     textInput.readOnly = value;
+    titleInput.readOnly = value;
     fileInput.disabled = value;
     mediaButton.className = value ? 'button editor__file editor__file--off' : 'button editor__file';
     for (i = 0; i < buttons.length; i++) { buttons[i].disabled = value; }
@@ -113,6 +117,34 @@
   function idNow(d) {
     return String(d.getFullYear()) + two(d.getMonth() + 1) + two(d.getDate()) +
       '-' + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds());
+  }
+
+  // Der Titel, wie er gespeichert wird: eine Zeile, ohne Leerraum an den Enden. Leer: kein Artikel.
+  function titleNow() { return titleInput.value.replace(/\s+/g, ' ').replace(/^ | $/g, ''); }
+
+  // Titel und Adresse eines Posts setzen oder, ohne Titel, wegnehmen. Die Adresse (slug) entsteht
+  // beim ersten Speichern mit Titel und bleibt danach, auch wenn sich der Titel aendert: sonst
+  // fuehrten geteilte Links ins Leere. posts: alle Posts, die Adresse ist unter ihnen eindeutig.
+  // "titlePlain" (von Hand in posts.json gesetzt, der Titel fuer die Link-Vorschau) bleibt nur,
+  // solange der Titel derselbe ist. cover: der Ausschnitt des ersten Bildes oder null; er gilt nur
+  // mit Titel und wenn das erste Bild des Posts wirklich ein Bild ist (window.feedCover prueft).
+  function entitle(post, title, posts, cover) {
+    if (!title) { delete post.title; delete post.slug; delete post.titlePlain; delete post.cover; return; }
+    if (post.title !== title) { delete post.titlePlain; }
+    post.title = title;
+    if (!post.slug) { post.slug = window.feedSlug(title, posts, post.id); }
+    delete post.cover;
+    if (cover && post.media && post.media[0] && post.media[0].type === 'image') {
+      post.cover = cover;
+      post.cover = window.feedCover(post);   // geprueft und als eigene Kopie
+      if (!post.cover) { delete post.cover; }
+    }
+  }
+
+  // Der Ausschnitt, der gerade gilt: nur am ersten Anhang, und nur, wenn er ein Bild ist.
+  function coverNow() {
+    var first = attachments[0];
+    return first && first.kind === 'image' && first.cover ? first.cover : null;
   }
 
   function megabytes(bytes) {
@@ -325,12 +357,16 @@
 
   // Je Datei ein Kaestchen: klein zu sehen, mit Maus oder Finger an eine andere Stelle zu ziehen, entfernbar.
   function showAttachments() {
+    var i;
+    // Der Ausschnitt gehoert zum ersten Bild: wird ein anderes das erste, faellt er weg.
+    for (i = 1; i < attachments.length; i++) { delete attachments[i].cover; }
+    if (cropper && (cropper.item !== attachments[0] || !coverable())) { dropCropper(); }
     attachmentList.innerHTML = '';
     attachmentList.hidden = !attachments.length;
     attachments.forEach(function (item, index) {
       var li = el('li', 'attachments__item');
       var bar = el('div', 'attachments__bar');
-      var thumb, remove;
+      var thumb, remove, choose;
 
       function measured(width, height) {
         if (item.width || !width) { return; }
@@ -377,8 +413,182 @@
       });
       bar.appendChild(remove);
       li.appendChild(bar);
+      // Ein Artikel mit einem Bild vorn: welchen Teil davon Karte und Seite zeigen
+      if (index === 0 && coverable()) {
+        choose = el('button', 'button attachments__cover', 'cover');
+        choose.type = 'button';
+        choose.disabled = busy;
+        choose.setAttribute('aria-expanded', cropper ? 'true' : 'false');
+        choose.setAttribute('aria-label', 'choose the part of the picture the article shows');
+        choose.addEventListener('click', function () {
+          if (cropper) { dropCropper(); showAttachments(); } else { openCropper(item); }
+        });
+        li.appendChild(choose);
+      }
       attachmentList.appendChild(li);
     });
+  }
+
+  // Ob es einen Ausschnitt geben kann: mit Titel und einem Bild als erstem Anhang.
+  function coverable() { return !!(titleNow() && attachments[0] && attachments[0].kind === 'image'); }
+
+  // ---------- Der Ausschnitt des ersten Bildes ("cover") ----------
+  // Wie das Zuschneiden in js/write.js (showCrop): ein Rahmen ueber dem Bild, an den Ecken zu
+  // ziehen und als Ganzes zu verschieben, mit Maus und Finger. Die Datei bleibt aber ganz: der
+  // Post bekommt nur "cover" mit Anteilen (x, y, w, h), und die Karte im Feed und die Seite des
+  // Artikels zeigen diesen Teil (js/feed.js). Das Vollbild, die Link-Vorschau und "social"
+  // nehmen weiter das ganze Bild.
+
+  function dropCropper() {
+    if (!cropper) { return; }
+    if (cropper.box.parentNode) { cropper.box.parentNode.removeChild(cropper.box); }
+    document.removeEventListener('pointermove', cropper.move);
+    document.removeEventListener('pointerup', cropper.drop);
+    document.removeEventListener('pointercancel', cropper.drop);
+    cropper = null;
+  }
+
+  function openCropper(item) {
+    var start = item.cover || { x: 0, y: 0, w: 1, h: 1 };
+    var crop = { x: start.x, y: start.y, w: start.w, h: start.h };
+    var SMALLEST = 0.06;                // etwas mehr als die 0.05, unter denen feed.js "cover" nicht nimmt
+    var corners = ['nw', 'ne', 'sw', 'se'];
+    var drag = null;
+    var box = el('div', 'editor__cropper');
+    var head = el('div', 'editor__crophead');
+    var buttons = el('span', 'editor__croptools');
+    var cancel = el('button', 'button', 'cancel');
+    var keep = el('button', 'button', 'save');
+    var stage = el('div', 'editor__crop');
+    var clip = el('div', 'editor__cropclip');
+    var shade = el('div', 'editor__cropshade');
+    var frame = el('div', 'editor__cropframe');
+    var strip = el('div', 'editor__cropstrip');
+    var img = document.createElement('img');
+    var handle, i;
+
+    function limit(value, low, high) { return Math.max(low, Math.min(high, value)); }
+    function place() {
+      var both = [frame, shade];
+      var w = img.naturalWidth || item.width, h = img.naturalHeight || item.height;
+      var own, k;
+      for (k = 0; k < both.length; k++) {
+        both[k].style.left = (crop.x * 100) + '%';
+        both[k].style.top = (crop.y * 100) + '%';
+        both[k].style.width = (crop.w * 100) + '%';
+        both[k].style.height = (crop.h * 100) + '%';
+      }
+      // der Teil, den die Karte zeigt: 100 : 41 aus der Mitte des Ausschnitts
+      strip.hidden = !(w && h);
+      if (strip.hidden) { return; }
+      own = (crop.w * w) / (crop.h * h);
+      if (own > 100 / 41) {
+        strip.style.width = (100 * (100 / 41) / own) + '%';
+        strip.style.height = '100%';
+      } else {
+        strip.style.width = '100%';
+        strip.style.height = (100 * own / (100 / 41)) + '%';
+      }
+      strip.style.left = ((100 - parseFloat(strip.style.width)) / 2) + '%';
+      strip.style.top = ((100 - parseFloat(strip.style.height)) / 2) + '%';
+    }
+    function move(event) {
+      var rect, dx, dy, from, right, bottom;
+      if (!drag || event.pointerId !== drag.id) { return; }
+      rect = clip.getBoundingClientRect();
+      dx = (event.clientX - drag.x) / rect.width;
+      dy = (event.clientY - drag.y) / rect.height;
+      from = drag.from;
+      right = from.x + from.w;
+      bottom = from.y + from.h;
+      if (!drag.corner) {
+        crop.x = limit(from.x + dx, 0, 1 - from.w);
+        crop.y = limit(from.y + dy, 0, 1 - from.h);
+      } else {
+        if (drag.corner.charAt(1) === 'w') { crop.x = limit(from.x + dx, 0, right - SMALLEST); crop.w = right - crop.x; }
+        else { crop.w = limit(from.w + dx, SMALLEST, 1 - from.x); }
+        if (drag.corner.charAt(0) === 'n') { crop.y = limit(from.y + dy, 0, bottom - SMALLEST); crop.h = bottom - crop.y; }
+        else { crop.h = limit(from.h + dy, SMALLEST, 1 - from.y); }
+      }
+      place();
+    }
+    function drop(event) {
+      if (drag && event && event.pointerId !== drag.id) { return; }
+      drag = null;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', drop);
+      document.removeEventListener('pointercancel', drop);
+    }
+    function round(v) { return Math.round(v * 10000) / 10000; }
+    function save() {
+      var c = { x: round(crop.x), y: round(crop.y), w: round(crop.w), h: round(crop.h) };
+      // das ganze Bild (oder fast): kein Ausschnitt
+      if (c.w > 0.995 && c.h > 0.995) { delete item.cover; } else { item.cover = c; }
+      dropCropper();
+      showAttachments();
+      showPreview();
+    }
+
+    dropCropper();
+    img.alt = '';
+    img.draggable = false;
+    img.addEventListener('load', place);
+    img.src = item.url;
+    for (i = 0; i < corners.length; i++) {
+      handle = el('div', 'editor__crophandle editor__crophandle--' + corners[i]);
+      handle.setAttribute('data-corner', corners[i]);
+      frame.appendChild(handle);
+    }
+    frame.appendChild(strip);
+    // Mit der Tastatur: Pfeile verschieben, mit Umschalt wird der Rahmen groesser oder kleiner.
+    frame.tabIndex = 0;
+    frame.setAttribute('role', 'group');
+    frame.setAttribute('aria-label', 'cover frame: arrow keys move it, shift and arrow keys resize it');
+    frame.addEventListener('keydown', function (event) {
+      var step = 0.01, dx = 0, dy = 0;
+      if (event.key === 'ArrowLeft') { dx = -step; }
+      else if (event.key === 'ArrowRight') { dx = step; }
+      else if (event.key === 'ArrowUp') { dy = -step; }
+      else if (event.key === 'ArrowDown') { dy = step; }
+      else { return; }
+      event.preventDefault();
+      if (event.shiftKey) {
+        crop.w = limit(crop.w + dx, SMALLEST, 1 - crop.x);
+        crop.h = limit(crop.h + dy, SMALLEST, 1 - crop.y);
+      } else {
+        crop.x = limit(crop.x + dx, 0, 1 - crop.w);
+        crop.y = limit(crop.y + dy, 0, 1 - crop.h);
+      }
+      place();
+    });
+    // Das Abdunkeln ist auf das Bild beschnitten, der Rahmen mit seinen Griffen nicht.
+    clip.appendChild(img);
+    clip.appendChild(shade);
+    stage.appendChild(clip);
+    stage.appendChild(frame);
+    stage.addEventListener('pointerdown', function (event) {
+      var corner = event.target.getAttribute('data-corner') || '';
+      if (drag || (!corner && event.target !== frame)) { return; }
+      if (event.pointerType === 'mouse' && event.button !== 0) { return; }
+      event.preventDefault();
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, corner: corner, from: { x: crop.x, y: crop.y, w: crop.w, h: crop.h } };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', drop);
+      document.addEventListener('pointercancel', drop);
+    });
+    cancel.type = keep.type = 'button';
+    cancel.addEventListener('click', function () { dropCropper(); showAttachments(); });
+    keep.addEventListener('click', save);
+    head.appendChild(el('span', '', 'cover: the part the article shows'));
+    buttons.appendChild(cancel);
+    buttons.appendChild(keep);
+    head.appendChild(buttons);
+    box.appendChild(head);
+    box.appendChild(stage);
+    attachmentList.parentNode.insertBefore(box, attachmentList.nextSibling);
+    cropper = { box: box, item: item, move: move, drop: drop };
+    place();
+    showAttachments();
   }
 
   // Wo eine Datei des Feeds von hier aus liegt. Gerade hochgeladene zeigt der Editor von hier.
@@ -655,11 +865,13 @@
   // asDraft: der Post kommt als Entwurf nach posts.json und steht noch nicht im Feed.
   function publish(asDraft) {
     var text = textInput.value.replace(/\s+$/, '');
+    var title = titleNow();
     // Nummer und Zeit des Posts stehen fest, sobald zum ersten Mal "post" getippt wird, und
     // bleiben fuer jeden weiteren Versuch gleich. Ging der erste Versuch doch durch (die
     // Antwort kam nur nicht mehr an), erkennt der zweite den Post an der Nummer wieder.
     var now = draft.now || (draft.now = new Date());
     var id = draft.id || (draft.id = idNow(now));
+    var cover = coverNow();
     var videos = false;
 
     if (!text && !attachments.length) { say('Write something or add a file.'); return; }
@@ -676,6 +888,7 @@
         return save(function (state) {
           var post = { id: id, date: isoNow(now), text: text, media: sent.media };
           if (findPost(state.data.posts, id)) { return null; }   // schon gepostet
+          entitle(post, title, state.data.posts, cover);
           if (asDraft) { post.draft = true; }
           state.data.posts.unshift(post);
           return sent.entries.slice();
@@ -718,7 +931,7 @@
   function startEdit(id) {
     var post = findPost(current, id);
     if (!post || busy) { return; }
-    if (!editing && (textInput.value.replace(/\s/g, '') || attachments.length)) {
+    if (!editing && (textInput.value.replace(/\s/g, '') || titleNow() || attachments.length)) {
       say('There is an unsent draft. Post it or clear the text first.', true);
       window.scrollTo(0, 0);
       return;
@@ -732,9 +945,14 @@
         name: entry.name || entry.src.replace(/^.*\//, ''), width: entry.width, height: entry.height
       };
     });
-    showAttachments();
+    // der gespeicherte Ausschnitt gehoert zum ersten Bild
+    if (attachments[0] && attachments[0].kind === 'image' && post.title && window.feedCover(post)) {
+      attachments[0].cover = window.feedCover(post);
+    }
     textInput.value = post.text || '';
-    textLabel.textContent = 'edit post';
+    titleInput.value = post.title || '';
+    showAttachments();                  // nach dem Titel: "cover" gibt es nur mit Titel
+    textLabel.textContent = post.title ? 'edit article' : 'edit post';
     submitButton.textContent = 'save';
     cancelButton.hidden = false;
     draftButton.hidden = true;
@@ -746,9 +964,11 @@
   }
 
   function clearEditor() {
+    dropCropper();
     editing = '';
     draft = {};
     textInput.value = '';
+    titleInput.value = '';
     textLabel.textContent = 'new post';
     submitButton.textContent = 'post';
     cancelButton.hidden = true;
@@ -772,9 +992,11 @@
   function saveEdit() {
     var id = editing;
     var text = textInput.value.replace(/\s+$/, '');
+    var title = titleNow();
     var old = findPost(current, id);
     var order = attachments.slice();
     var added = order.filter(function (item) { return !!item.file; });
+    var cover = coverNow();
     var start = 1;
 
     if (!old) { say('This post no longer exists.', true); return; }
@@ -808,6 +1030,7 @@
           (post.media || []).forEach(function (entry) { if (!kept[entry.src]) { dropped(entries, entry); } });
           post.text = text;
           post.media = media;
+          entitle(post, title, state.data.posts, cover);
           if (!post.draft) { post.edited = isoNow(new Date()); }
           return entries;
         }, 'Feed: edit post ' + id, 3);
@@ -993,8 +1216,10 @@
   var previewMedia = '';   // die Dateien, die gerade in der Vorschau stehen
   function showPreview() {
     var text = textInput.value.replace(/\s+$/, '');
+    var title = titleNow();
     var old = editing ? findPost(current, editing) : null;
     var media = [];
+    var cover = title ? coverNow() : null;
     var i, item, entry, shown, post;
     if (preview.hidden) { return; }
     for (i = 0; i < attachments.length; i++) {
@@ -1011,9 +1236,15 @@
     }
     // Beim Schreiben aendert sich nur der Text: die Dateien bleiben stehen, sonst wuerde ein Video
     // oder eine App bei jeder Pause im Tippen neu geladen.
-    shown = JSON.stringify(media);
+    shown = JSON.stringify(media) + (title ? ' article' + JSON.stringify(cover) : '');
     post = preview.querySelector('.post');
-    if (post && media.length && shown === previewMedia) {
+    // Ein Artikel: nur die Flaeche der Karte (Angabe, Titel, Anriss) neu, das Bild bleibt.
+    if (post && title && shown === previewMedia && post.querySelector('.post__panel')) {
+      entry = window.feedBuildPost({ id: 'preview', date: '', title: title, text: text, media: [] }, '').querySelector('.post__panel');
+      post.querySelector('.post__card').replaceChild(entry, post.querySelector('.post__panel'));
+      return;
+    }
+    if (post && !title && media.length && shown === previewMedia) {
       entry = post.querySelector('.post__text');
       if (entry) { post.removeChild(entry); }
       entry = window.feedBuildPost({ id: 'preview', date: '', text: text }, '').querySelector('.post__text');
@@ -1023,14 +1254,17 @@
     previewMedia = shown;
     window.feedRelease(preview);
     preview.innerHTML = '';
-    if (!text && !media.length) {
+    if (!text && !title && !media.length) {
       preview.appendChild(el('p', 'posts__note', 'Nothing to preview yet.'));
       return;
     }
     preview.appendChild(window.feedBuildPost({
-      id: 'preview', date: old ? old.date : isoNow(new Date()), text: text, media: media
+      id: 'preview', date: old ? old.date : isoNow(new Date()), text: text, media: media, title: title, cover: cover
     }, '', true));
     preview.querySelector('.post').removeAttribute('id');
+    // Die Karte eines Artikels fuehrt in der Vorschau nirgendwohin: sonst ginge der Entwurf verloren.
+    entry = preview.querySelector('.post__card');
+    if (entry) { entry.removeAttribute('href'); }
   }
 
   // ---------- Die Liste der vorhandenen Posts ----------
@@ -1044,7 +1278,7 @@
     window.feedRender(list, posts, '../feed/');
     articles = list.querySelectorAll('.post');
     for (i = 0; i < articles.length; i++) { addControls(articles[i]); window.feedMore(articles[i]); }
-    media = list.querySelectorAll('.post__media, .post__file');
+    media = list.querySelectorAll('.post__media, .post__file, .post__cover');
     for (i = 0; i < media.length; i++) {
       src = (media[i].getAttribute('src') || media[i].getAttribute('href')).replace('../feed/', '').replace(/#.*$/, '');
       poster = (media[i].getAttribute('poster') || '').replace('../feed/', '');
@@ -1090,8 +1324,9 @@
     no.addEventListener('click', function () { asking(false); del.focus(); });
     yes.addEventListener('click', function () { asking(false); remove(article.id, article); });
 
-    // Das Datum fuehrt wie im Feed zum Post allein, auch bei einem Entwurf.
-    date.href = '../feed/#' + article.id;
+    // Das Datum fuehrt wie im Feed zum Post allein, auch bei einem Entwurf. Ein veroeffentlichter
+    // Artikel hat nur eine Adresse: seine Seite unter writing/ (wie seine Karte).
+    date.href = post && window.feedIsArticle(post) && !post.draft && post.slug ? window.feedArticleHref(post) : '../feed/#' + article.id;
     if (out) { date.appendChild(document.createTextNode(' (draft)')); }
 
     ask.appendChild(yes);
@@ -1238,7 +1473,8 @@
     }
 
     // Erster Klick: Text kopieren (noch im Klick, sonst verweigert es der Browser), dann laden.
-    copyText(caption(post.text)).then(function () {
+    // Ein Artikel beginnt mit seinem Titel ("titlePlain", sonst ohne Zeichen, Durchgestrichenes faellt weg).
+    copyText((window.feedIsArticle(post) ? window.feedTextTitle(post) + '\n\n' : '') + caption(post.text)).then(function () {
       label(button, 'text copied');
       if (!(post.media || []).some(function (item) { return item.type === 'image' || item.type === 'video'; })) {
         say('Text copied. This post has no picture or video.');
@@ -1271,7 +1507,7 @@
   // markiert solange jeden Post, der dort noch fehlt oder noch den alten Text hat.
   // Woran der Abgleich erkennt, dass die Website den Post schon so zeigt wie GitHub.
   function mark(post) {
-    return [post.text, post.draft ? 'draft' : ''].concat((post.media || []).map(function (item) { return item.src; })).join('\n');
+    return [post.title || '', JSON.stringify(post.cover || ''), post.text, post.draft ? 'draft' : ''].concat((post.media || []).map(function (item) { return item.src; })).join('\n');
   }
 
   function isProcessing(post) {
@@ -1367,7 +1603,7 @@
         var latest = text.replace(/\s/g, '');
         if (!latest || latest === VERSION) { return; }
         if (window.location.search.indexOf('v=' + latest) !== -1) { return; }   // schon versucht
-        if (busy || textInput.value || attachments.length) { return; }          // nichts Ungespeichertes verlieren
+        if (busy || textInput.value || titleInput.value || attachments.length) { return; }          // nichts Ungespeichertes verlieren
         window.location.replace('./?v=' + encodeURIComponent(latest));
       })
       .catch(function () { /* ohne Netz: spaeter wieder */ });
@@ -1457,6 +1693,15 @@
   });
 
   textInput.addEventListener('input', changed);
+  // Mit und ohne Titel: der Knopf "cover" am ersten Bild kommt oder geht.
+  titleInput.addEventListener('input', function () {
+    if (coverable() !== !!attachmentList.querySelector('.attachments__cover')) { showAttachments(); }
+    changed();
+  });
+  // Enter im Titel schickt nichts ab, es geht weiter zum Text.
+  titleInput.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); textInput.focus(); }
+  });
   textInput.addEventListener('keydown', function (event) {
     var key = (event.key || '').toLowerCase();
     if (!(event.metaKey || event.ctrlKey) || event.altKey) { return; }

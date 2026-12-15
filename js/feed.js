@@ -12,6 +12,13 @@
       ', ' + two(d.getHours()) + ':' + two(d.getMinutes());
   }
 
+  // Nur der Tag, ohne Uhrzeit: fuer Artikel und ihre Listen.
+  function formatDay(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) { return iso || ''; }
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  }
+
   function formatSize(bytes) {
     if (!bytes) { return ''; }
     if (bytes < 1024 * 1024) { return Math.max(1, Math.round(bytes / 1024)) + ' kb'; }
@@ -890,6 +897,285 @@
     return a;
   }
 
+  // ---------- Artikel ----------
+  //
+  // Ein Post mit Titel ("title") ist ein Artikel. Er hat dazu "slug", einmal aus dem Titel gemacht
+  // und dann behalten: unter writing/<slug>/ liegt seine eigene Seite (erzeugt von .github/share.py).
+  // Im Feed steht er als Karte (buildCard): oben sein erstes Bild, darunter auf Papier eine leise
+  // Angabe, der Titel und zwei Zeilen vom Anfang; die ganze Karte ist ein Link auf seine Seite.
+  // Ganz zeigt ihn buildArticle: auf seiner Seite und, solange er ein Entwurf ist (dann hat er
+  // noch keine Seite), im Feed unter "#<id>".
+
+  var WORDS_PER_MINUTE = 230;
+
+  function isArticle(post) { return !!(post && typeof post.title === 'string' && post.title.replace(/\s/g, '')); }
+
+  // Der Text ohne die Zeichen fuer die Form. drop: Durchgestrichenes faellt ganz weg
+  // (fuer Titel, Adresse und Anriss; dort soll nur stehen, was gilt).
+  function plain(text, drop) {
+    text = String(text || '');
+    if (drop) { text = text.replace(/~~[^~\n]+?~~/g, ''); }
+    return text.replace(/\[([^\]\n]+?)\]\((?:https?:\/\/|mailto:)[^\s)]+\)/g, '$1')
+      .replace(/~~([^~\n]+?)~~/g, '$1')
+      .replace(/\*\*([^*\n]+?)\*\*/g, '$1')
+      .replace(/\*([^*\s][^*\n]*?)\*/g, '$1')
+      .replace(/`([^`\n]+?)`/g, '$1')
+      .replace(/^(>\s?|- )/gm, '');
+  }
+  function plainTitle(title) { return plain(title, true).replace(/\s+/g, ' ').replace(/^ | $/g, ''); }
+
+  // Der Titel fuer Stellen ohne Form (Link-Vorschau, "social"): "titlePlain", wenn der Post einen
+  // hat, sonst plainTitle. Die Adresse (slug) rechnet immer mit plainTitle.
+  function textTitle(post) {
+    var own = post && post.titlePlain;
+    return typeof own === 'string' && own.replace(/\s/g, '') ? own.replace(/\s+/g, ' ').replace(/^ | $/g, '') : plainTitle(post && post.title);
+  }
+
+  // Lesezeit: Woerter durch 230, aufgerundet, mindestens 1.
+  function minutes(text) {
+    var words = String(text || '').split(/\s+/).filter(function (w) { return !!w; }).length;
+    return Math.max(1, Math.ceil(words / WORDS_PER_MINUTE));
+  }
+
+  // Die Adresse eines Artikels aus seinem Titel: kleine lateinische Buchstaben und Ziffern, Woerter
+  // mit Bindestrichen, hoechstens 80 Zeichen, eindeutig unter allen Posts (sonst -2, -3 ...).
+  // .github/share.py rechnet genauso (slug_of) und nimmt nur, was zu diesem Muster passt.
+  function slugOf(title, posts, id) {
+    var base = plainTitle(title).toLowerCase();
+    var taken = {}, slug, n = 2, i;
+    if (base.normalize) { base = base.normalize('NFKD'); }
+    base = base.replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/['‘’`]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (base.length > 80) { base = base.slice(0, 81).replace(/-[^-]*$/, '').replace(/-+$/, '') || base.slice(0, 80); }
+    if (!base) { base = String(id || 'article').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'article'; }
+    for (i = 0; i < (posts || []).length; i++) {
+      if (posts[i].id !== id && posts[i].slug) { taken[posts[i].slug] = true; }
+    }
+    slug = base;
+    while (taken[slug]) { slug = base + '-' + n; n++; }
+    return slug;
+  }
+
+  // Wohin die Karte fuehrt: zur Seite des Artikels, als Entwurf (noch ohne Seite) in den Feed.
+  // Die Seite liegt an der Wurzel der Domain.
+  function articleHref(post) {
+    return post.draft || !post.slug ? '/feed/#' + post.id : '/writing/' + post.slug + '/';
+  }
+
+  function visualsOf(post) {
+    return (post.media || []).filter(function (item) { return item.type === 'image' || item.type === 'video'; });
+  }
+
+  // Der Ausschnitt des ersten Bildes, den der Editor waehlen kann ("cover": x, y, w, h als Anteile
+  // von 0 bis 1). Die Datei bleibt ganz; Karte und Seite zeigen nur diesen Teil. Gilt nur, wenn
+  // die Zahlen stimmen und das erste Bild oder Video ein Bild ist; sonst null.
+  function coverOf(post) {
+    var c = post && post.cover, first = post ? visualsOf(post)[0] : null, k, keys = ['x', 'y', 'w', 'h'];
+    if (!c || typeof c !== 'object' || !first || first.type !== 'image') { return null; }
+    for (k = 0; k < keys.length; k++) {
+      if (typeof c[keys[k]] !== 'number' || !isFinite(c[keys[k]]) || c[keys[k]] < 0 || c[keys[k]] > 1) { return null; }
+    }
+    if (c.w <= 0.05 || c.h <= 0.05 || c.x + c.w > 1.0001 || c.y + c.h > 1.0001) { return null; }
+    return { x: c.x, y: c.y, w: c.w, h: c.h };
+  }
+
+  // Wie breit das Bild im Rahmen steht, gemessen an der Breite des Rahmens, wenn es den
+  // Ausschnitt c zeigt. ratio: Format des Rahmens; ohne: das des Ausschnitts selbst.
+  // Ohne Breite und Hoehe des Bildes: 0 (dann wird nicht beschnitten).
+  function cropScale(item, c, ratio) {
+    var own;
+    if (!(item.width && item.height)) { return 0; }
+    own = (c.w * item.width) / (c.h * item.height);
+    return ratio && own > ratio ? own / ratio / c.w : 1 / c.w;
+  }
+
+  // Legt das Bild node in einen Rahmen (.post__crop), der nur den Ausschnitt c zeigt, mittig.
+  // Mit ratio hat der Rahmen dieses Format (die Karte, 100 : 41) und zeigt davon die Mitte des
+  // Ausschnitts; sonst das Format des Ausschnitts. Ist der Rahmen niedriger (max-height auf der
+  // Seite), faellt oben und unten gleich viel weg. Gibt den Rahmen zurueck.
+  function cropped(node, item, c, ratio, className) {
+    var box = el('span', 'post__crop' + (className ? ' ' + className : ''));
+    var own = (c.w * item.width) / (c.h * item.height);
+    if (!ratio) { box.style.aspectRatio = (c.w * item.width).toFixed(1) + ' / ' + (c.h * item.height).toFixed(1); }
+    if (ratio && own > ratio) {
+      // breiter als der Rahmen: in voller Hoehe, waagrecht mittig
+      node.style.height = (100 / c.h) + '%';
+      node.style.width = 'auto';
+      node.style.top = (-100 * c.y / c.h) + '%';
+      node.style.left = '50%';
+      node.style.transform = 'translateX(' + (-100 * (c.x + c.w / 2)) + '%)';
+    } else {
+      // in voller Breite, senkrecht mittig
+      node.style.width = (100 / c.w) + '%';
+      node.style.left = (-100 * c.x / c.w) + '%';
+      node.style.top = '50%';
+      node.style.transform = 'translateY(' + (-100 * (c.y + c.h / 2)) + '%)';
+    }
+    box.appendChild(node);
+    return box;
+  }
+
+  // Die Karte im Feed (und in der Liste und Vorschau des Editors).
+  function buildCard(post, base, eager) {
+    var card = el('a', 'post__card');
+    var panel = el('span', 'post__panel');
+    var title = el('span', 'post__headline');
+    var cover = visualsOf(post)[0];
+    var cut = coverOf(post);
+    var excerpt = plain(post.text, true).replace(/\s+/g, ' ').replace(/^ /, '').slice(0, 320);
+    var img = null, scale = 0;
+    card.href = articleHref(post);
+    if (cover && cover.type === 'video' && cover.poster) {
+      // ein Video steht hier still, als sein Vorschaubild
+      img = el('img');
+      img.src = base + cover.poster;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+    } else if (cover && cover.type === 'image') {
+      scale = cut ? cropScale(cover, cut, 100 / 41) : 0;
+      img = buildVisual(cover, base, eager, column(scale || 1));
+    }
+    if (img) {
+      img.className = 'post__cover';
+      img.alt = '';           // die Karte heisst nach ihrem Titel
+      // der gewaehlte Ausschnitt: davon der Teil im Format der Karte, mittig
+      card.appendChild(scale ? cropped(img, cover, cut, 100 / 41, 'post__crop--card') : img);
+    }
+    panel.appendChild(el('span', 'post__kind', 'article · ' + minutes(post.text) + ' min'));
+    fillInline(title, post.title, true);
+    panel.appendChild(title);
+    if (excerpt) { panel.appendChild(el('span', 'post__excerpt', excerpt)); }
+    card.appendChild(panel);
+    return card;
+  }
+
+  // Im Artikel ist jede Zeile ein eigener Absatz (wie im Entwurf, entwurf/artikel/wahl.html): wer im
+  // Editor schreibt, trennt Absaetze meist mit einem einfachen Zeilenumbruch. Im Feed bleibt es ein <br>.
+  function paragraphs(body) {
+    var blocks = body.querySelectorAll('p'), i, p, next, node;
+    for (i = 0; i < blocks.length; i++) {
+      p = blocks[i];
+      if (p.parentNode !== body || !p.querySelector('br')) { continue; }
+      next = el('p');
+      while (p.firstChild) {
+        node = p.firstChild;
+        if (node.nodeName === 'BR' && node.parentNode === p) {
+          p.removeChild(node);
+          body.insertBefore(next, p);
+          next = el('p');
+        } else {
+          next.appendChild(node);
+        }
+      }
+      body.replaceChild(next, p);
+    }
+  }
+
+  // Die Liste "more writing" (bis zu drei andere Artikel, neueste zuerst): Titel mit seiner Form
+  // links, Datum rechts. Wie die Liste unter writing/, die .github/share.py schreibt.
+  function buildMore(more) {
+    var section = el('section', 'article__more');
+    var list = el('ul', 'writing__list');
+    var item, link, i;
+    section.setAttribute('aria-label', 'more writing');
+    section.appendChild(el('p', 'article__label', 'more writing'));
+    for (i = 0; i < more.length && i < 3; i++) {
+      item = el('li', 'writing__item');
+      link = el('a', 'writing__title');
+      link.href = articleHref(more[i]);
+      fillInline(link, more[i].title, true);
+      item.appendChild(link);
+      item.appendChild(el('span', 'writing__date', formatDay(more[i].date)));
+      list.appendChild(item);
+    }
+    section.appendChild(list);
+    return section;
+  }
+
+  // Der ganze Artikel: Bild, leise Zeile mit "share", Titel, feine Linie, Text, weitere Dateien,
+  // am Ende eine feine Linie mit "share", "all writing" und "feed", bis zu drei andere Artikel
+  // (more, neueste zuerst) und der Name als Weg nach Hause.
+  // Die Knoepfe "share" (.article__share) verdrahtet die Seite, die ihn zeigt.
+  function buildArticle(post, base, more, eager) {
+    var root = el('article', 'article');
+    var visual = visualsOf(post);
+    var media = post.media || [];
+    var meta = el('div', 'article__meta');
+    var when = el('span', 'article__when', 'article · ' + minutes(post.text) + ' min read · ');
+    var time = el('time', '', formatDay(post.date));
+    var title = el('h1', 'article__title');
+    var end = el('div', 'article__end');
+    var cut = coverOf(post);
+    var body, figure, node, scale, link, author, i;
+
+    function share() {
+      var button = el('button', 'article__quiet article__share', 'share');
+      button.type = 'button';
+      button.setAttribute('aria-live', 'polite');
+      return button;
+    }
+
+    root.id = post.id;
+    if (visual.length) {
+      figure = el('figure', 'article__figure');
+      // mit gewaehltem Ausschnitt steht das Bild groesser im Rahmen, als der Rahmen breit ist
+      scale = cut ? cropScale(visual[0], cut) : 0;
+      node = buildVisual(visual[0], base, eager, scale ?
+        '(max-width: 780px) calc((100vw - 2.5rem) * ' + scale.toFixed(3) + '), calc(728px * ' + scale.toFixed(3) + ')' :
+        '(max-width: 780px) calc(100vw - 2.5rem), 728px');
+      node.className = 'post__media article__image';
+      node.setAttribute('data-at', '0');
+      figure.appendChild(scale ? cropped(node, visual[0], cut, 0, '') : node);
+      root.appendChild(figure);
+    }
+    time.setAttribute('datetime', post.date || '');
+    when.appendChild(time);
+    meta.appendChild(when);
+    meta.appendChild(share());
+    root.appendChild(meta);
+    fillInline(title, post.title, false);
+    root.appendChild(title);
+    body = buildText(post.text || '');
+    body.className = 'article__body';
+    paragraphs(body);
+    root.appendChild(body);
+
+    for (i = 1; i < visual.length; i++) {
+      node = buildVisual(visual[i], base, false, '(max-width: 680px) calc(100vw - 2.5rem), 627px');
+      node.className = 'post__media article__media';
+      node.setAttribute('data-at', String(i));
+      root.appendChild(node);
+    }
+    for (i = 0; i < visual.length; i++) {
+      if (visual[i].processing) {
+        root.appendChild(el('p', 'post__note', 'The video is being prepared. It plays here in a minute or two.'));
+        break;
+      }
+    }
+    for (i = 0; i < media.length; i++) {
+      if (media[i].type === 'app') { root.appendChild(buildApp(media[i], base)); }
+      if (media[i].type === 'audio') { root.appendChild(buildAudio(media[i], base)); }
+      if (media[i].type === 'file') { root.appendChild(buildFile(media[i], base)); }
+    }
+
+    end.appendChild(share());
+    link = el('a', 'article__quiet article__all', 'all writing');
+    link.href = '/writing/';
+    end.appendChild(link);
+    link = el('a', 'article__quiet article__feed', 'feed');
+    link.href = '/feed/';
+    end.appendChild(link);
+    root.appendChild(end);
+
+    if (more && more.length) { root.appendChild(buildMore(more)); }
+    author = el('p', 'article__author');
+    link = el('a', 'article__quiet', 'Gian-Luca Savino');
+    link.href = '/';
+    author.appendChild(link);
+    root.appendChild(author);
+    return root;
+  }
+
   function buildPost(post, base, eager) {
     var article = el('article', 'post');
     var head = el('div', 'post__head');
@@ -900,11 +1186,19 @@
     var i;
 
     article.id = post.id;
-    date.href = '#' + post.id;
+    // ein veroeffentlichter Artikel hat nur eine Adresse, seine Seite unter writing/
+    date.href = isArticle(post) && !post.draft && post.slug ? articleHref(post) : '#' + post.id;
     time.setAttribute('datetime', post.date);
     date.appendChild(time);
     head.appendChild(date);
     article.appendChild(head);
+
+    // Ein Artikel steht im Feed als Karte: ohne Karussell, ohne "more"
+    if (isArticle(post)) {
+      article.className = 'post post--article';
+      article.appendChild(buildCard(post, base, eager));
+      return article;
+    }
 
     if (post.text) { article.appendChild(buildText(post.text)); }
 
@@ -992,6 +1286,13 @@
   window.feedMore = addMore;
   window.feedBuildPost = buildPost;
   window.feedRelease = release;
+  window.feedIsArticle = isArticle;
+  window.feedPlainTitle = plainTitle;
+  window.feedTextTitle = textTitle;
+  window.feedCover = coverOf;
+  window.feedArticleHref = articleHref;
+  window.feedSlug = slugOf;
+  window.feedBuildArticle = buildArticle;
 
   var container = document.getElementById('posts');
   if (!container) { return; }
@@ -1006,10 +1307,14 @@
 
   // Die Adresse zum Teilen: die eigene Seite des Posts. Nur sie hat die Angaben, aus
   // denen WhatsApp, iMessage und andere eine Vorschau mit Bild bauen.
-  // Ein Entwurf hat noch keine.
+  // Ein Entwurf hat noch keine. Ein Artikel teilt seine Seite unter writing/.
   function linkTo(id) {
     var a = document.createElement('a');
     var post = find(id);
+    if (post && isArticle(post) && !post.draft && post.slug) {
+      a.href = articleHref(post);
+      return a.href;
+    }
     a.href = FEED || './';
     return a.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + (post && post.draft ? '#' + id : 'p/' + id + '/');
   }
@@ -1052,30 +1357,82 @@
   }
 
   // Teilen: der Link zur Einzelansicht des Posts kommt in die Zwischenablage.
-  function addShare(article) {
-    var button = el('button', 'post__share', 'share');
-    button.type = 'button';
-    var timer = null;
-    // Die Rueckmeldung steht dort, wo getippt wurde: der Knopf selbst sagt kurz
-    // "link copied" und wird dann wieder zu "share".
-    button.setAttribute('aria-live', 'polite');
+  // Die Rueckmeldung steht dort, wo getippt wurde: der Knopf selbst sagt kurz
+  // "link copied" und wird dann wieder zu "share". done: die Klasse fuer diese zwei Sekunden.
+  function wireShare(button, id, short, done) {
+    var timer = null, plainClass = button.className;
     button.addEventListener('click', function () {
-      var url = linkTo(article.id);
+      var url = linkTo(id);
       copy(url).then(
         function () {
-          button.textContent = article.querySelector('.post__full') ? 'copied' : 'link copied';   // neben "fullscreen" ist wenig Platz
-          button.className = 'post__share post__share--done';
+          button.textContent = short ? 'copied' : 'link copied';
+          button.className = plainClass + ' ' + done;
           window.clearTimeout(timer);
           timer = window.setTimeout(function () {
             button.textContent = 'share';
-            button.className = 'post__share';
+            button.className = plainClass;
           }, 2000);
         },
         function () { toast(url, 8); }      // ging nicht: den Link wenigstens zeigen
       );
     });
+  }
+
+  function addShare(article) {
+    var button = el('button', 'post__share', 'share');
+    button.type = 'button';
+    button.setAttribute('aria-live', 'polite');
+    // neben "fullscreen" ist wenig Platz
+    wireShare(button, article.id, !!article.querySelector('.post__full'), 'post__share--done');
     // neben "fullscreen", wenn der Post es hat
     (article.querySelector('.post__controls') || article.querySelector('.post__head')).appendChild(button);
+  }
+
+  // Ein Artikel ganz: auf seiner eigenen Seite (writing/<slug>/) und, als Entwurf, im Feed unter
+  // "#<id>". Die Spalte wird dafuer breiter (.article-page, .posts--article), und die Kopfzeile
+  // nennt "writing" als den Ort, an dem man ist: ohne Link, wie auf der Liste unter writing/.
+  // Im Feed wird "feed" dafuer solange wieder ein Link.
+  function articleMode(on) {
+    var nav = document.querySelector('.site-header__nav');
+    var kids = nav && !ONLY ? nav.children : [];   // eigene Seiten bringen ihre Kopfzeile fertig mit
+    var i, word, swap;
+    document.body.classList.toggle('article-page', on);
+    container.classList.toggle('posts--article', on);
+    for (i = 0; i < kids.length; i++) {
+      word = kids[i].textContent;
+      if (word !== 'feed' && word !== 'writing') { continue; }
+      if ((word === 'writing') === on ? kids[i].tagName === 'SPAN' : kids[i].tagName === 'A') { continue; }
+      swap = el(kids[i].tagName === 'A' ? 'span' : 'a', '', word);
+      if (swap.tagName === 'A') { swap.href = word === 'feed' ? (FEED || './') : '/writing/'; }
+      nav.replaceChild(swap, kids[i]);
+    }
+  }
+
+  function showArticle(post, id) {
+    var more = all.filter(function (p) { return isArticle(p) && !p.draft && p.slug && p.id !== post.id; })
+      .sort(function (a, b) { return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0); }).slice(0, 3);
+    var view, shares, back, i;
+    release(container);
+    container.innerHTML = '';
+    articleMode(true);
+    view = container.appendChild(buildArticle(post, FEED, more, true));
+    shares = view.querySelectorAll('.article__share');
+    for (i = 0; i < shares.length; i++) { wireShare(shares[i], post.id, false, 'article__quiet--done'); }
+    if (!ONLY) {
+      // im Feed selbst (ein Entwurf): zurueck ohne neu zu laden, an die Stelle des Posts
+      back = el('a', 'posts__back', '← all posts');
+      back.href = './';
+      container.insertBefore(back, container.firstChild);
+      [back, view.querySelector('.article__feed')].forEach(function (link) {
+        link.addEventListener('click', function (event) {
+          event.preventDefault();
+          window.history.pushState(null, '', window.location.pathname);
+          show(id);
+        });
+      });
+    }
+    openable();
+    if (!ONLY) { window.scrollTo(0, 0); }
   }
 
   function find(id) {
@@ -1093,6 +1450,10 @@
     fullPlace = '';
     try { id = decodeURIComponent(id); } catch (e) { id = ''; }
     post = id ? find(id) : null;
+    // Ein veroeffentlichter Artikel hat nur eine Adresse: alte Links auf feed/#<id> fuehren dorthin.
+    if (post && isArticle(post) && !ONLY && !post.draft && post.slug) { window.location.replace(articleHref(post)); return; }
+    if (post && isArticle(post)) { showArticle(post, id); return; }
+    articleMode(false);
     if (post || ONLY) {
       render(container, post ? [post] : [], FEED);
       if (!post) { container.innerHTML = ''; note(container, 'This post no longer exists.'); }
@@ -1496,7 +1857,7 @@
   function openable() {
     var pics = container.querySelectorAll('img.post__media'), i, count;
     for (i = 0; i < pics.length; i++) {
-      count = pics[i].closest('.post').querySelectorAll('[data-at]').length;
+      count = pics[i].closest('.post, .article').querySelectorAll('[data-at]').length;
       pics[i].tabIndex = 0;
       pics[i].setAttribute('role', 'button');
       pics[i].setAttribute('aria-label', 'open picture ' + (Number(pics[i].getAttribute('data-at')) + 1) + ' of ' + count);
@@ -1509,7 +1870,7 @@
   container.addEventListener('click', function (e) {
     var node = e.target, article, post, items = [], i, at;
     if (!isPicture(node) || viewer) { return; }
-    article = node.closest('.post');
+    article = node.closest('.post, .article');
     post = article ? find(article.id) : null;
     if (!post) { return; }
     for (i = 0; i < (post.media || []).length; i++) {
@@ -1540,6 +1901,8 @@
       show('');
     })
     .catch(function () {
+      // Die Seite eines Artikels bringt ihren Text schon mit: der bleibt stehen.
+      if (container.querySelector('.article')) { return; }
       container.innerHTML = '';
       note(container, 'The feed could not be loaded.');
     });

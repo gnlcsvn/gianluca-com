@@ -2,3 +2,4 @@
 # lokale Werkzeuge, gehoeren nicht zur Website
 .obsidian/
 .claude/
+__pycache__/

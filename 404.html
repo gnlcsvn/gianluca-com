@@ -12,11 +12,25 @@
 <body>
 
   <!-- Die eigene Seite eines Posts (feed/p/<id>/) entsteht erst kurz nach dem Posten.
-       Bis dahin, und fuer geloeschte Posts, fuehrt der Link in den Feed zu diesem Post. -->
+       Bis dahin, und fuer geloeschte Posts, fuehrt der Link in den Feed zu diesem Post.
+       Ebenso die Seite eines Artikels (writing/<slug>/): den Artikel mit dieser Adresse in
+       feed/posts.json suchen und im Feed zeigen; eine unbekannte Adresse fuehrt zur Liste. -->
   <script>
     (function () {
       var match = /^\/feed\/p\/([\w-]+)\/?$/.exec(window.location.pathname);
-      if (match) { window.location.replace('/feed/#' + match[1]); }
+      var slug = /^\/writing\/([a-z0-9-]+)\/?$/.exec(window.location.pathname);
+      if (match) { window.location.replace('/feed/#' + match[1]); return; }
+      if (!slug || !window.fetch) { return; }
+      fetch('/feed/posts.json', { cache: 'no-cache' })
+        .then(function (res) { return res.ok ? res.json() : { posts: [] }; })
+        .then(function (data) {
+          var posts = data.posts || [], i;
+          for (i = 0; i < posts.length; i++) {
+            if (posts[i].slug === slug[1] && posts[i].title) { window.location.replace('/feed/#' + posts[i].id); return; }
+          }
+          window.location.replace('/writing/');
+        })
+        .catch(function () { window.location.replace('/writing/'); });
     })();
   </script>
 

@@ -36,7 +36,10 @@
   --neu: #dfeedd;                       /* Eingefuegtes im Vergleich zweier Fassungen */
   --hauch: rgba(41, 41, 44, 0.1);       /* Knopf unter dem Mauszeiger */
   --papier-klar: rgba(251, 250, 247, 0);
-  color-scheme: light dark;             /* Rollbalken und Eingabefelder des Browsers gehen mit */
+  /* Leiser Text, der gelesen werden muss (Artikel, Listen, Karten): --leise erreicht auf dem Papier
+     nur 3.35:1, dieser Ton 4.96:1 (WCAG verlangt 4.5:1). */
+  --leise-text: #6e6d69;
+  color-scheme: light dark;            /* Rollbalken und Eingabefelder des Browsers gehen mit */
 }
 /* Dunkel, wenn das Geraet dunkel ist (prefers-color-scheme): dieselben zwei Farben, vertauscht.
    Der Grund ist die Tinte der hellen Seite, die Schrift ein gebrochenes Papierweiss.
@@ -56,6 +59,7 @@
     --neu: #23382a;
     --hauch: rgba(232, 230, 224, 0.1);
     --papier-klar: rgba(27, 27, 29, 0);
+    --leise-text: #8a8985;              /* auf dem dunklen Grund reicht --leise: 4.91:1 */
   }
 }
 * { box-sizing: border-box; }
@@ -188,7 +192,7 @@ img.post__media, video.post__media { border-radius: 8px; }
 /* Vollbild (feed.js, openViewer): ein Bild pro Ansicht, ganz zu sehen und mittig, rastet beim Wischen ein;
    unten Punkte, immer an derselben Stelle. Der Grund ist eine eigene Flaeche, damit er beim
    Hineinfliegen und beim Ziehen nach oben oder unten ein- und ausblenden kann. */
-.posts--viewer .post > img.post__media { cursor: zoom-in; }
+.posts--viewer .post > img.post__media, .posts--viewer .article img.post__media { cursor: zoom-in; }
 .posts--viewer img.post__media:focus-visible { outline: 2px solid var(--blau); outline-offset: -2px; }
 .viewer-open, .viewer-open body { overflow: hidden; }
 .viewer { position: fixed; inset: 0; z-index: 100; }
@@ -386,6 +390,129 @@ img.post__media, video.post__media { border-radius: 8px; }
 @media (hover: hover) { .bl .bl__knopf.button:not(:disabled):hover { background: linear-gradient(var(--hauch), var(--hauch)) var(--papier); } }
 .bl__pause { position: absolute; top: 0.6rem; right: 0.6rem; }
 
+/* Artikel im Feed (feed.js, buildCard): eine Karte, ein Link. Oben das erste Bild, beschnitten auf
+   100 : 41 und von oben her gezeigt, darunter auf Papier die leise Angabe, der Titel fett und zwei
+   Zeilen vom Anfang; feiner Rahmen, die Ecken der Bilder. Ohne Bild bleibt nur die Flaeche.
+   Die Masse haengen an der Kartenbreite (cqw); die Werte davor gelten fuer alte Browser. */
+.post__card {
+  display: block; overflow: hidden; container-type: inline-size;
+  color: var(--tinte); background: var(--papier); border: 1px solid var(--linie); border-radius: 8px;
+}
+.post__card:hover, .post__card:focus-visible { text-decoration: none; }
+.post__card:hover .post__headline { text-decoration: underline; }
+.post__cover { display: block; width: 100%; height: auto; aspect-ratio: 100 / 41; object-fit: cover; object-position: center top; }
+.post__panel { display: flex; flex-direction: column; gap: 0.35em; padding: 1.2em; }
+.post__cover + .post__panel, .post__crop--card + .post__panel { min-height: 160px; min-height: 33.6cqw; }
+.post__kind, .post__excerpt { color: var(--leise-text); }
+.post__headline {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  font-size: 1.35em; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;
+}
+.post__headline s { text-decoration-thickness: 1px; }
+.post__headline code { font: inherit; }
+.post__excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+
+/* Der Ausschnitt, den der Editor fuer das erste Bild eines Artikels waehlen kann ("cover"):
+   ein Rahmen, der das Bild beschneidet; Groesse und Lage des Bildes setzt feed.js (cropped). */
+.post__crop { display: block; position: relative; width: 100%; overflow: hidden; }
+.post__crop > img {
+  position: absolute; max-width: none; max-height: none; margin: 0;
+  height: auto; aspect-ratio: auto; object-fit: fill; border-radius: 0;
+}
+.post__crop--card { aspect-ratio: 100 / 41; }
+
+/* Ein Artikel ganz (feed.js, buildArticle), auf writing/<slug>/ und im Feed unter #<id>.
+   Layout "karte", gewaehlt am 2026-12-15 (entwurf/artikel/wahl.html, 3): das Bild breiter als die
+   Spalte, die leise Zeile mit share, der Titel in der Mono, eine feine Linie, der Text in der Serif.
+   Die Spalte ist 33em der Textgroesse breit (etwa 70 Zeichen); Kopfzeile und Liste gehen mit. */
+.article-page {
+  --article-text: 19px;                              /* Fliesstext */
+  --article-col: calc(33 * var(--article-text));     /* Spalte */
+  --article-wide: min(52rem, 100vw - 2.5rem);        /* das Bild oben */
+  --article-small: 14px;                             /* leise Zeilen, Links, Listen */
+  --article-title: 30px;
+  overflow-x: clip;
+}
+.article-page .site-header { max-width: var(--article-col); }
+.posts--article { max-width: var(--article-col); }
+.article { display: flex; flex-direction: column; font-size: var(--article-small); overflow-wrap: break-word; }
+.article__figure { align-self: flex-start; width: var(--article-wide); max-width: none; margin: 0 0 24px calc((100% - var(--article-wide)) / 2); }
+/* Das Bild oben ist hoechstens 60 % der Fensterhoehe hoch (der Titel steht noch im ersten Bild),
+   beschnitten von oben her wie auf der Karte; mit Ausschnitt mittig um ihn. Ganz im Vollbild. */
+.article__image { margin: 0; max-height: 60vh; max-height: 60svh; object-fit: cover; object-position: center top; }
+.article__figure .post__crop { max-height: 60vh; max-height: 60svh; border-radius: 8px; }
+.article__meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1em; color: var(--leise-text); }
+.article__title {
+  margin: 8px 0 0; padding: 0 0 24px; border-bottom: 1px solid var(--linie);
+  font-family: var(--mono); font-size: var(--article-title); font-weight: 700; line-height: 1.25;
+}
+.article__title s { text-decoration-thickness: 2px; }
+.article__body { margin: 28px 0 0; font-family: var(--serif); font-size: var(--article-text); line-height: 1.6; }
+.article__body p, .article__body ul, .article__body blockquote { margin: 0 0 1.05em; -webkit-hyphens: manual; hyphens: manual; }
+.article__body > :last-child { margin-bottom: 0; }
+.article__body strong { font-weight: 700; }
+.article__body s { text-decoration-thickness: 1px; }
+.article__body code { font-family: var(--mono); font-size: 0.85em; background: var(--flaeche); padding: 0.05em 0.3em; }
+.article__body blockquote { padding-left: 1em; border-left: 1px solid var(--linie); color: var(--leise-text); }
+.article__body ul { padding: 0; list-style: none; }
+.article__body li { position: relative; padding-left: 1.2em; }
+.article__body li::before { content: "-"; position: absolute; left: 0; color: var(--leise-text); }
+.article__media { margin: 2em 0 0; }
+.article > .post__app, .article > .post__audio, .article > .post__file, .article > .post__note { margin: 2em 0 0; }
+.article__end { display: flex; flex-wrap: wrap; gap: 0 1.6em; margin: 3em 0 0; padding: 1em 0 0; border-top: 1px solid var(--linie); }
+.article__quiet { font: inherit; color: var(--leise-text); background: none; border: 0; margin: 0; padding: 0; cursor: pointer; }
+.article__quiet:hover { color: var(--blau); text-decoration: underline; }
+.article__quiet:focus-visible { outline: 1px solid var(--blau); outline-offset: 3px; }
+.article__quiet--done, .article__quiet--done:hover { color: var(--tinte); text-decoration: none; }
+.article__more { margin: 3.5em 0 0; }
+.article__author { margin: 3.5em 0 0; }
+.article__label { margin: 0 0 0.6em; color: var(--leise-text); }
+.posts--article .posts__back { font-size: var(--article-small); color: var(--leise-text); }
+
+/* Die Liste der Artikel (writing/, erzeugt von share.py, und "more writing"): Titel links, Datum rechts */
+.writing__list { margin: 0; padding: 0; list-style: none; }
+.writing__item { display: flex; justify-content: space-between; align-items: baseline; gap: 0 1rem; margin: 0 0 0.35em; }
+.writing__title s { text-decoration-thickness: 1px; }
+.writing__date { flex: none; color: var(--leise-text); white-space: nowrap; }
+/* Die Seite writing/ (share.py, list_page): je Artikel eine Zeile, die ganz ein Link ist. Links der
+   Titel fett (hoechstens zwei Zeilen), der Anfang des Textes (am Telefon eine Zeile, ab 521 px zwei)
+   und leise Datum und Lesezeit; rechts ein kleines Bild. Feine Linien zwischen den Zeilen. Eine Zeile
+   ohne Bild ist so hoch wie die anderen, ihr Text geht ueber die ganze Breite. */
+.writing__row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 10px 0; border-top: 1px solid var(--linie); color: var(--tinte);
+}
+.writing__row:first-child { border-top: 0; }
+.writing__row:hover, .writing__row:focus-visible { text-decoration: none; }
+.writing__row:hover .writing__headline { text-decoration: underline; }
+.writing__text { display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.writing__row--plain .writing__text { min-height: 72px; }
+.writing__headline {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;
+}
+.writing__headline s, .writing__excerpt s { text-decoration-thickness: 1px; }
+.writing__headline code { font: inherit; }
+.writing__excerpt { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; color: var(--leise-text); }
+.writing__meta { line-height: 1.3; color: var(--leise-text); white-space: nowrap; }
+.writing__thumb { flex: none; display: block; width: 96px; height: 72px; object-fit: cover; border-radius: 8px; }
+@media (min-width: 521px) {
+  .writing__row { padding: 12px 0; }
+  .writing__row--plain .writing__text { min-height: 96px; }
+  .writing__thumb { width: 128px; height: 96px; }
+  .writing__excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* Ueber mehrere Jahre: das Jahr auf einer eigenen leisen Zeile, darunter die Daten ohne Jahr */
+.writing__year { margin: 2em 0 0.6em; color: var(--leise-text); }
+.writing__year:first-child { margin-top: 0; }
+.writing__foot { margin: 3em 0 0; }
+.writing__foot a { color: var(--leise-text); }
+
+@media (max-width: 639px) {
+  .article-page { --article-text: 18px; --article-title: 26px; }
+}
+
 /* Ton und Dateien */
 .post__audio { margin: 0 0 0.6rem; }
 .post__audio .post__media { margin: 0; }
@@ -407,6 +534,8 @@ img.post__media, video.post__media { border-radius: 8px; }
   -webkit-appearance: none; appearance: none;
 }
 .editor__input:focus { outline: 0; border-color: var(--knopf); }
+.editor__title { margin-bottom: 0.5rem; font-weight: 700; }   /* mit Titel wird der Post ein Artikel */
+.editor__title::placeholder { font-weight: 400; color: var(--matt); }
 .editor__text { resize: none; min-height: 7.5rem; max-height: 70vh; overflow-y: auto; }
 .editor__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.7rem; }
 .editor__switches { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -502,17 +631,24 @@ img.post__media, video.post__media { border-radius: 8px; }
 /* Bild zuschneiden: der Rahmen laesst den Ausschnitt hell, der Rest wird abgedunkelt.
    Das Abdunkeln ist auf das Bild beschnitten, der Rahmen mit seinen Griffen nicht.
    Rahmen und Griffe liegen auf dem Bild und sind deshalb in beiden Farbwelten gleich. */
-.write__crop { position: relative; display: inline-block; max-width: 100%; margin: 8px 0; line-height: 0; touch-action: none; -webkit-user-select: none; user-select: none; }
-.write__crop img { display: block; max-width: 100%; max-height: 70vh; }
-.write__cropclip { position: relative; overflow: hidden; }
-.write__cropshade { position: absolute; box-shadow: 0 0 0 200vmax rgba(27, 27, 29, 0.6); }
-.write__cropframe { position: absolute; border: 1px solid #fbfaf7; cursor: move; }
-.write__crophandle { position: absolute; width: 32px; height: 32px; margin: -16px; }
-.write__crophandle::after { content: ""; position: absolute; left: 10px; top: 10px; width: 12px; height: 12px; background: #fbfaf7; border: 1px solid #29292c; }
-.write__crophandle--nw { left: 0; top: 0; cursor: nwse-resize; }
-.write__crophandle--ne { left: 100%; top: 0; cursor: nesw-resize; }
-.write__crophandle--sw { left: 0; top: 100%; cursor: nesw-resize; }
-.write__crophandle--se { left: 100%; top: 100%; cursor: nwse-resize; }
+.write__crop, .editor__crop { position: relative; display: inline-block; max-width: 100%; margin: 8px 0; line-height: 0; touch-action: none; -webkit-user-select: none; user-select: none; }
+.write__crop img, .editor__crop img { display: block; max-width: 100%; max-height: 70vh; }
+.write__cropclip, .editor__cropclip { position: relative; overflow: hidden; }
+.write__cropshade, .editor__cropshade { position: absolute; box-shadow: 0 0 0 200vmax rgba(27, 27, 29, 0.6); }
+.write__cropframe, .editor__cropframe { position: absolute; border: 1px solid #fbfaf7; cursor: move; }
+.write__crophandle, .editor__crophandle { position: absolute; width: 32px; height: 32px; margin: -16px; }
+.write__crophandle::after, .editor__crophandle::after { content: ""; position: absolute; left: 10px; top: 10px; width: 12px; height: 12px; background: #fbfaf7; border: 1px solid #29292c; }
+.write__crophandle--nw, .editor__crophandle--nw { left: 0; top: 0; cursor: nwse-resize; }
+.write__crophandle--ne, .editor__crophandle--ne { left: 100%; top: 0; cursor: nesw-resize; }
+.write__crophandle--sw, .editor__crophandle--sw { left: 0; top: 100%; cursor: nesw-resize; }
+.write__crophandle--se, .editor__crophandle--se { left: 100%; top: 100%; cursor: nwse-resize; }
+/* Im Feed-Editor (post.js, "cover"): derselbe Rahmen fuer den Ausschnitt des ersten Bildes eines
+   Artikels. Gestrichelt darin der Teil, den die Karte im Feed zeigt (100 : 41, mittig). */
+.editor__cropper { margin: 0 0 1rem; }
+.editor__crophead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.5rem 1.3rem; margin: 0 0 0.4rem; color: var(--leise); }
+.editor__croptools { display: flex; gap: 0.5rem; }
+.editor__cropframe:focus-visible { outline: 1px solid #fbfaf7; outline-offset: 3px; }
+.editor__cropstrip { position: absolute; border: 1px dashed rgba(251, 250, 247, 0.8); pointer-events: none; }
 
 /* Fusszeile: links der Stand ("saved"), rechts die Zahl der Woerter */
 .write__foot {
@@ -558,6 +694,7 @@ img.post__media, video.post__media { border-radius: 8px; }
 .attachments__thumb--name { display: flex; align-items: center; justify-content: center; color: var(--leise); }
 .attachments__bar { display: flex; justify-content: space-between; padding-top: 0.2rem; }
 .attachments__size { display: block; padding-top: 0.2rem; color: var(--leise); }
+.attachments__cover { width: 100%; margin-top: 0.4rem; }
 
 /* Vorschau */
 .editor__preview { margin-top: 1.2rem; padding: 1.2rem 0 0; border-top: 1px solid var(--linie); }
