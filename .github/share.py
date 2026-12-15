@@ -41,7 +41,7 @@ POSTS = os.path.join(FEED, 'posts.json')
 PAGES = os.path.join(FEED, 'p')
 WRITING = 'writing'
 SLUG = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')   # nur so etwas wird ein Ordner unter writing/
-TEMPLATE = '7'                       # hochzaehlen, wenn sich Seite oder Vorschaubild aendern
+TEMPLATE = '8'                       # hochzaehlen, wenn sich Seite oder Vorschaubild aendern
 SIZE = (1200, 630)
 PAPER, INK, QUIET = (251, 250, 247), (27, 27, 29), (138, 137, 133)
 FONTS = [
@@ -124,9 +124,60 @@ def inline_html(text, links=True):
     return ''.join(out)
 
 
-def body_html(text):
+# Zeilen, die es nur in Artikeln gibt (wie HEADING und FIGURE in js/feed.js): "## Ueberschrift" und
+# "![Unterschrift](3 4 wide)", die Anhaenge Nr. 3 und 4 an dieser Stelle.
+HEADING = re.compile(r'^(#{2,3}) +(\S.*)$')
+FIGURE = re.compile(r'^!\[(.*)\]\( *(\d+(?:[ ,]+\d+)*)((?: +(?:wide|loop))*) *\)\s*$')
+
+
+def prose(text):
+    """Der Text eines Artikels ohne diese Zeilen, fuer Beschreibung, Anriss und Lesezeit."""
+    return '\n'.join(line for line in (text or '').replace('\r', '').split('\n')
+                     if not HEADING.match(line) and not FIGURE.match(line))
+
+
+def figure_html(match, media, base):
+    """Anhaenge mitten im Text, wie buildFigure in js/feed.js: Bilder und Videos, von einer App ihr
+    Vorschaubild. base: Adresse des Ordners feed/."""
+    def x(value):
+        return html.escape(str(value), quote=True)
+    items = [media[int(n) - 1] for n in re.split(r'[ ,]+', match.group(2)) if 0 < int(n) <= len(media)]
+    parts = []
+
+    def ratio(item):
+        return item['width'] / item['height'] if item.get('width') and item.get('height') else 1
+    most = max([ratio(item) for item in items], default=1)
+    for item in items:
+        kind = item.get('type')
+        classes = 'post__media' + (' pixel' if item.get('pixel') else '')
+        size = (' width="%d" height="%d"' % (item['width'], item['height'])
+                if item.get('width') and item.get('height') and kind != 'app' else '')
+        grow = (' style="flex-grow: %.4f; --part: %.4f"' % (ratio(item), ratio(item) / most)
+                if len(items) > 1 else '')
+        if kind == 'video':
+            poster = ' poster="%s"' % x(base + item['poster']) if item.get('poster') else ''
+            parts.append('<video class="%s" src="%s"%s%s%s controls muted loop playsinline preload="none"></video>'
+                         % (classes, x(base + item['src']), poster, size, grow))
+        elif kind == 'image' or (kind == 'app' and item.get('poster')):
+            src = item['poster'] if kind == 'app' else item.get('small') if (item.get('width') or 0) > 1080 and item.get('small') else item['src']
+            parts.append('<img class="%s" src="%s"%s%s alt="%s" loading="lazy">' % (classes, x(base + src), size, grow, x(item.get('alt', ''))))
+        elif kind == 'audio':
+            parts.append('<audio class="post__media" src="%s" controls preload="none"></audio>' % x(base + item['src']))
+        elif kind != 'app':
+            parts.append('<a class="post__file" href="%s">%s</a>' % (x(base + item['src']), html.escape(item.get('name') or item['src'].split('/')[-1])))
+    if not parts:
+        return ''
+    inner = ''.join(parts)
+    if len(items) > 1:
+        inner = '<div class="article__row%s">%s</div>' % (' article__row--swipe' if len(items) > 2 else '', inner)
+    if match.group(1):
+        inner += '<figcaption class="article__caption">%s</figcaption>' % inline_html(match.group(1))
+    return '<figure class="article__inline%s">%s</figure>' % (' article__inline--wide' if 'wide' in match.group(3) else '', inner)
+
+
+def body_html(text, media=(), base=''):
     """Der Text eines Artikels als Bloecke, wie buildArticle in js/feed.js: jede Zeile ein <p>,
-    Zeilen mit "- " eine Liste, Zeilen mit "> " ein Zitat."""
+    Zeilen mit "- " eine Liste, Zeilen mit "> " ein Zitat, dazu Ueberschriften und Anhaenge im Text."""
     blocks, kind, group = [], '', []
 
     def flush():
@@ -144,6 +195,16 @@ def body_html(text):
         if not line.strip():
             flush()
             kind = ''
+            continue
+        heading, figure = HEADING.match(line), FIGURE.match(line)
+        if heading or figure:
+            flush()
+            kind = ''
+            if heading:
+                level = len(heading.group(1))
+                blocks.append('<h%d>%s</h%d>' % (level, inline_html(heading.group(2)), level))
+            else:
+                blocks.extend(filter(None, [figure_html(figure, media, base)]))
             continue
         now = 'quote' if re.match(r'^>\s?', line) else ('list' if line.startswith('- ') else 'text')
         if now != kind:
@@ -358,7 +419,7 @@ def page(post, version, slug=None):
     title = cut(first, 70) or 'Post'
     if slug:
         title = cut(text_title(post), 70)
-        text = plain(post.get('text', ''), drop=True)
+        text = plain(prose(post.get('text', '')), drop=True)
     values = {
         'id': post['id'],
         'name': NAME,
@@ -487,7 +548,7 @@ ARTICLE = """<!DOCTYPE html>
 
 def minutes(text):
     """Lesezeit wie in js/feed.js: Woerter durch 230, aufgerundet, mindestens 1."""
-    return max(1, -(-len((text or '').split()) // 230))
+    return max(1, -(-len(prose(text).split()) // 230))
 
 
 def json_ld(data):
@@ -520,7 +581,7 @@ def more_key(more):
 def article_page(post, slug, version, more=()):
     title = text_title(post)
     text = post.get('text', '')
-    description = cut(plain(text, drop=True), 200) or title
+    description = cut(plain(prose(text), drop=True), 200) or title
     url = '%s/%s/%s/' % (SITE, WRITING, slug)
     image = '%s/%s/%s/preview.jpg?s=%s' % (SITE, WRITING, slug, stamp(post)[:8])
     data = {
@@ -541,7 +602,7 @@ def article_page(post, slug, version, more=()):
     crop = cover_of(post)
     if cover:
         src = '../../feed/' + cover['src']
-        attrs = ['class="post__media article__image"', 'src="%s"' % html.escape(src, quote=True)]
+        attrs = ['class="post__media article__image%s"' % (' pixel' if cover.get('pixel') else ''), 'src="%s"' % html.escape(src, quote=True)]
         # mit Ausschnitt steht das Bild um diesen Faktor breiter als sein Rahmen (wie cropScale in js/feed.js)
         scale = 1 / crop['w'] if crop else 1
         if cover.get('small') and (cover.get('width') or 0) > 1080:
@@ -561,7 +622,7 @@ def article_page(post, slug, version, more=()):
         else:
             figure = '      <figure class="article__figure"><img %s></figure>\n' % ' '.join(attrs)
     # wie in js/feed.js (paragraphs): im Artikel ist jede Zeile ein Absatz
-    body = '\n'.join('        ' + block for block in body_html(text))
+    body = '\n'.join('        ' + block for block in body_html(text, post.get('media', []), '../../feed/'))
     values = {
         'id': post['id'],
         'name': NAME,
@@ -666,7 +727,7 @@ def list_page(articles, version):
                     shown = shown.rsplit(' ', 1)[0]
                 thumb = thumb_html(post, count < 2)
                 count += 1
-                excerpt = cut(plain(post.get('text', ''), drop=True), 240)
+                excerpt = cut(plain(prose(post.get('text', '')), drop=True), 240)
                 rows.append('      <a class="writing__row%s" href="%s/"><span class="writing__text">'
                             '<span class="writing__headline">%s</span>%s'
                             '<span class="writing__meta"><time datetime="%s">%s</time> · %d min</span></span>%s</a>'
@@ -705,7 +766,7 @@ def atom(articles):
         cover = next((m for m in post.get('media', []) if m.get('type') == 'image'), None)
         if cover:
             content.append('<p><img src="%s/%s/%s" alt="%s"></p>' % (SITE, FEED, x(cover['src']), x(cover.get('alt', ''))))
-        content += body_html(post.get('text', ''))
+        content += body_html(post.get('text', ''), post.get('media', []), '%s/%s/' % (SITE, FEED))
         entries.append('\n'.join([
             '  <entry>',
             '    <title type="text">%s</title>' % x(text_title(post)),
@@ -713,7 +774,7 @@ def atom(articles):
             '    <id>%s</id>' % url,
             '    <published>%s</published>' % published,
             '    <updated>%s</updated>' % updated,
-            '    <summary type="text">%s</summary>' % x(cut(plain(post.get('text', ''), drop=True), 200)),
+            '    <summary type="text">%s</summary>' % x(cut(plain(prose(post.get('text', '')), drop=True), 200)),
             '    <content type="html">%s</content>' % x('\n'.join(content)),
             '  </entry>']))
     # ohne Artikel ein festes Datum: sonst aenderte sich die Datei bei jedem Lauf

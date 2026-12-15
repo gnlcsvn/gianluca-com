@@ -366,7 +366,7 @@
     attachments.forEach(function (item, index) {
       var li = el('li', 'attachments__item');
       var bar = el('div', 'attachments__bar');
-      var thumb, remove, choose;
+      var thumb, remove, choose, place;
 
       function measured(width, height) {
         if (item.width || !width) { return; }
@@ -400,19 +400,29 @@
       li.item = item;
       draggable(li, thumb);
       li.appendChild(thumb);
-      li.appendChild(el('span', 'attachments__size', item.file ? megabytes(item.file.size) : 'saved'));
+      // In einem Artikel: die Nummer, unter der der Anhang im Text steht (siehe placeInText)
+      li.appendChild(el('span', 'attachments__size', (titleNow() ? (index + 1) + ' · ' : '') + (item.file ? megabytes(item.file.size) : 'saved')));
 
       remove = el('button', 'editor__quiet', 'remove');
       remove.type = 'button';
       remove.setAttribute('aria-label', 'remove: ' + item.name);
       remove.addEventListener('click', function () {
+        var before = attachments.slice();
         if (item.file) { URL.revokeObjectURL(item.url); }
         attachments.splice(index, 1);
+        renumber(before);
         showAttachments();
         showPreview();
       });
       bar.appendChild(remove);
       li.appendChild(bar);
+      if (titleNow()) {
+        place = el('button', 'editor__quiet attachments__place', 'to text');
+        place.type = 'button';
+        place.setAttribute('aria-label', 'put into the text: ' + item.name);
+        place.addEventListener('click', function () { placeInText(index + 1); });
+        li.appendChild(place);
+      }
       // Ein Artikel mit einem Bild vorn: welchen Teil davon Karte und Seite zeigen
       if (index === 0 && coverable()) {
         choose = el('button', 'button attachments__cover', 'cover');
@@ -427,6 +437,37 @@
       }
       attachmentList.appendChild(li);
     });
+  }
+
+  // ---------- Anhaenge mitten im Text eines Artikels ----------
+  // Eine eigene Zeile "![Unterschrift](3)" stellt den Anhang Nr. 3 an diese Stelle (js/feed.js, FIGURE).
+
+  // Setzt diese Zeile unter die Zeile, in der der Zeiger steht; die Unterschrift kann man gleich tippen.
+  function placeInText(number) {
+    var value = textInput.value, at = value.indexOf('\n', textInput.selectionEnd);
+    var before, after;
+    if (busy) { return; }
+    if (at === -1) { at = value.length; }
+    before = !at || /\n\n$/.test(value.slice(0, at)) ? '' : (value.charAt(at - 1) === '\n' ? '\n' : '\n\n');
+    after = at === value.length || /^\n\n/.test(value.slice(at)) ? '' : '\n';
+    textInput.setSelectionRange(at, at);
+    replaceSelection(before + '![](' + number + ')' + after, before.length + 2, before.length + 2);
+  }
+
+  // Nach dem Umordnen oder Entfernen: die Nummern im Text folgen ihren Anhaengen. Eine Zeile,
+  // deren Anhaenge alle weg sind, faellt weg. before: die Anhaenge in der alten Reihenfolge.
+  function renumber(before) {
+    var text;
+    if (!titleNow()) { return; }
+    text = textInput.value.split('\n').map(function (line) {
+      var match = window.feedFigure.exec(line), list;
+      if (!match) { return line; }
+      list = match[2].split(/[ ,]+/).map(function (n) {
+        return before[n - 1] ? attachments.indexOf(before[n - 1]) + 1 : Number(n);
+      }).filter(function (n) { return n > 0; });
+      return list.length ? '![' + match[1] + '](' + list.join(' ') + match[3] + ')' : null;
+    }).filter(function (line) { return line !== null; }).join('\n');
+    if (text !== textInput.value) { textInput.value = text; grow(); }
   }
 
   // Ob es einen Ausschnitt geben kann: mit Titel und einem Bild als erstem Anhang.
@@ -627,7 +668,7 @@
     }
 
     function drop(event) {
-      var i, order = [];
+      var i, order = [], before = attachments;
       if (event.pointerId !== pointer) { return; }
       pointer = null;
       document.removeEventListener('pointermove', follow);
@@ -636,6 +677,7 @@
       if (!moved) { return; }
       for (i = 0; i < attachmentList.children.length; i++) { order.push(attachmentList.children[i].item); }
       attachments = order;
+      renumber(before);
       showAttachments();
       showPreview();
     }
@@ -1201,6 +1243,7 @@
     if (name === 'code') { wrap('`', 'code'); }
     if (name === 'quote') { prefix('> '); }
     if (name === 'list') { prefix('- '); }
+    if (name === 'heading') { prefix('## '); }
     if (name === 'link') { if (linkForm.hidden) { openLink(); } else { closeLink(); textInput.focus(); } }
   }
 
@@ -1361,9 +1404,12 @@
   // Der Text ohne die Zeichen des Feeds: **fett**, *kursiv*, `code`, [Text](Adresse), "> ".
   // ~~durchgestrichen~~ wird zu Zeichen mit Strich (U+0336), denn dort gibt es keine Formatierung.
   // Links bleiben nur als Wort stehen; in einer Instagram-Caption waeren sie nicht klickbar.
-  function caption(text) {
-    var lines = String(text || '').split('\n').map(function (line) {
-      return line.replace(/^> /, '')
+  // In einem Artikel (article) fallen die Anhaenge im Text weg, Ueberschriften stehen ohne ihr Zeichen.
+  function caption(text, article) {
+    var lines = String(text || '').split('\n').filter(function (line) {
+      return !article || !window.feedFigure.test(line);
+    }).map(function (line) {
+      return line.replace(article ? /^(> |#{2,3} +)/ : /^> /, '')
         .replace(/~~([^~]+)~~/g, function (all, inner) { return inner.replace(/[^\n]/g, '$&\u0336'); })
         .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -1474,7 +1520,7 @@
 
     // Erster Klick: Text kopieren (noch im Klick, sonst verweigert es der Browser), dann laden.
     // Ein Artikel beginnt mit seinem Titel ("titlePlain", sonst ohne Zeichen, Durchgestrichenes faellt weg).
-    copyText((window.feedIsArticle(post) ? window.feedTextTitle(post) + '\n\n' : '') + caption(post.text)).then(function () {
+    copyText((window.feedIsArticle(post) ? window.feedTextTitle(post) + '\n\n' : '') + caption(post.text, window.feedIsArticle(post))).then(function () {
       label(button, 'text copied');
       if (!(post.media || []).some(function (item) { return item.type === 'image' || item.type === 'video'; })) {
         say('Text copied. This post has no picture or video.');
@@ -1693,9 +1739,10 @@
   });
 
   textInput.addEventListener('input', changed);
-  // Mit und ohne Titel: der Knopf "cover" am ersten Bild kommt oder geht.
+  // Mit und ohne Titel: die Knoepfe "cover" am ersten Bild und "to text" kommen oder gehen.
   titleInput.addEventListener('input', function () {
-    if (coverable() !== !!attachmentList.querySelector('.attachments__cover')) { showAttachments(); }
+    if (coverable() !== !!attachmentList.querySelector('.attachments__cover') ||
+        !!(titleNow() && attachments.length) !== !!attachmentList.querySelector('.attachments__place')) { showAttachments(); }
     changed();
   });
   // Enter im Titel schickt nichts ab, es geht weiter zum Text.

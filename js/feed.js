@@ -99,12 +99,35 @@
     }
   }
 
-  function buildText(text) {
+  // Nur in einem Artikel gibt es dazu zwei Zeilenarten (im Feed bleiben sie Text):
+  //   ## Ueberschrift        ### kleinere Ueberschrift
+  //   ![Bildunterschrift](3) der Anhang Nr. 3 des Posts steht an dieser Stelle, gleich welcher Art;
+  //   ![...](3 4 5)          mehrere nebeneinander;
+  //   ![...](3 wide loop)    "wide": breiter als die Spalte, "loop": ein Video ohne Bedienleiste, wie ein GIF.
+  // Gezaehlt wird wie im Editor ab 1, das Bild oben ist meist die 1. .github/share.py liest es genauso.
+  var HEADING = /^(#{2,3}) +(\S.*)$/;
+  var FIGURE = /^!\[(.*)\]\( *(\d+(?:[ ,]+\d+)*)((?: +(?:wide|loop))*) *\)\s*$/;
+
+  // Der Text eines Artikels ohne diese Zeilen: fuer Anriss, Beschreibung und Lesezeit.
+  function prose(text) {
+    return String(text || '').replace(/\r/g, '').split('\n').filter(function (line) {
+      return !HEADING.test(line) && !FIGURE.test(line);
+    }).join('\n');
+  }
+
+  // Die Nummern der Anhaenge in einer solchen Zeile, ab 0 gezaehlt.
+  function figureItems(match, media) {
+    return match[2].split(/[ ,]+/).map(function (n) { return Number(n) - 1; })
+      .filter(function (n) { return !!media[n]; });
+  }
+
+  // figure: baut in einem Artikel das Bild zu einer solchen Zeile; ohne (im Feed) gibt es die Zeilenarten nicht.
+  function buildText(text, figure) {
     var box = el('div', 'post__text');
     var lines = text.replace(/\r/g, '').split('\n');
     var kind = '';
     var group = [];
-    var i, line, next;
+    var i, line, next, match, node;
 
     function flush() {
       var node, j, item;
@@ -127,6 +150,15 @@
     for (i = 0; i < lines.length; i++) {
       line = lines[i];
       if (!line.replace(/\s/g, '')) { flush(); kind = ''; continue; }
+      match = figure && (HEADING.exec(line) || FIGURE.exec(line));
+      if (match) {
+        flush();
+        kind = '';
+        node = line.charAt(0) === '#' ? el('h' + match[1].length) : figure(match);
+        if (line.charAt(0) === '#') { fillInline(node, match[2], false); }
+        if (node) { box.appendChild(node); }
+        continue;
+      }
       next = /^>\s?/.test(line) ? 'quote' : (/^- /.test(line) ? 'list' : 'text');
       if (next !== kind) { flush(); kind = next; }
       group.push(next === 'quote' ? line.replace(/^>\s?/, '') : (next === 'list' ? line.slice(2) : line));
@@ -203,6 +235,15 @@
     // "#t=0.001" laesst Safari das erste Bild des Videos zeigen, auch ohne Vorschaubild.
     node.src = base + item.src + (item.type === 'video' && item.src.indexOf('blob:') !== 0 ? '#t=0.001' : '');
     return node;
+  }
+
+  // Ein Video wie ein GIF: ohne Bedienleiste, ein Tipp haelt es an. Wer keine Bewegung will, behaelt die Leiste.
+  function bare(video) {
+    if (still() || !window.IntersectionObserver) { return; }
+    video.controls = false;
+    video.addEventListener('click', function () {
+      if (video.paused) { video.play(); } else { video.pause(); }
+    });
   }
 
   // Mehrere Bilder: nebeneinander zum Wischen, das naechste schaut herein.
@@ -933,7 +974,7 @@
 
   // Lesezeit: Woerter durch 230, aufgerundet, mindestens 1.
   function minutes(text) {
-    var words = String(text || '').split(/\s+/).filter(function (w) { return !!w; }).length;
+    var words = prose(text).split(/\s+/).filter(function (w) { return !!w; }).length;
     return Math.max(1, Math.ceil(words / WORDS_PER_MINUTE));
   }
 
@@ -1022,7 +1063,7 @@
     var title = el('span', 'post__headline');
     var cover = visualsOf(post)[0];
     var cut = coverOf(post);
-    var excerpt = plain(post.text, true).replace(/\s+/g, ' ').replace(/^ /, '').slice(0, 320);
+    var excerpt = plain(prose(post.text), true).replace(/\s+/g, ' ').replace(/^ /, '').slice(0, 320);
     var img = null, scale = 0;
     card.href = articleHref(post);
     if (cover && cover.type === 'video' && cover.poster) {
@@ -1092,6 +1133,46 @@
     return section;
   }
 
+  // Anhaenge mitten im Text eines Artikels (Zeile FIGURE): einer, oder mehrere nebeneinander in gleicher
+  // Hoehe. Auf dem Telefon stehen zwei nebeneinander, ab drei wischt man (das naechste schaut herein).
+  function buildFigure(match, media, visual, base) {
+    var wide = /wide/.test(match[3]), loop = /loop/.test(match[3]);
+    var list = figureItems(match, media);
+    var figure = el('figure', 'article__inline' + (wide ? ' article__inline--wide' : ''));
+    var row = list.length > 1 ? el('div', 'article__row' + (list.length > 2 ? ' article__row--swipe' : '')) : figure;
+    var sum = 0, most = 0, caption;
+    if (!list.length) { return null; }
+
+    function ratio(item) { return item.width && item.height ? item.width / item.height : 1; }
+    list.forEach(function (n) { sum += ratio(media[n]); most = Math.max(most, ratio(media[n])); });
+    list.forEach(function (n) {
+      var item = media[n], share = ratio(item) / sum, node, phone;
+      if (item.type === 'image' || item.type === 'video') {
+        phone = 'calc((100vw - 2.5rem) * ' + (list.length > 2 ? 0.82 : share).toFixed(3) + ')';
+        node = buildVisual(item, base, false, wide ?
+          '(max-width: 639px) ' + phone + ', (max-width: 1024px) calc((100vw - 2.5rem) * ' + share.toFixed(3) + '), ' + Math.round(984 * share) + 'px' :
+          '(max-width: 639px) ' + phone + ', ' + Math.round(627 * share) + 'px');
+        if (item.pixel) { node.className += ' pixel'; }
+        if (loop && item.type === 'video') { bare(node); }
+        node.setAttribute('data-at', String(visual.indexOf(item)));
+      } else if (item.type === 'app') { node = buildApp(item, base); }
+      else if (item.type === 'audio') { node = buildAudio(item, base); }
+      else { node = buildFile(item, base); }
+      if (row !== figure) {                        // gleiche Hoehe: nebeneinander und (--part) beim Wischen
+        node.style.flexGrow = ratio(item).toFixed(4);
+        node.style.setProperty('--part', (ratio(item) / most).toFixed(4));
+      }
+      row.appendChild(node);
+    });
+    if (row !== figure) { figure.appendChild(row); }
+    if (match[1]) {
+      caption = el('figcaption', 'article__caption');
+      fillInline(caption, match[1], false);
+      figure.appendChild(caption);
+    }
+    return figure;
+  }
+
   // Der ganze Artikel: Bild, leise Zeile mit "share", Titel, feine Linie, Text, weitere Dateien,
   // am Ende eine feine Linie mit "share", "all writing" und "feed", bis zu drei andere Artikel
   // (more, neueste zuerst) und der Name als Weg nach Hause.
@@ -1106,6 +1187,7 @@
     var title = el('h1', 'article__title');
     var end = el('div', 'article__end');
     var cut = coverOf(post);
+    var used = [];            // was im Text steht, kommt darunter nicht noch einmal
     var body, figure, node, scale, link, author, i;
 
     function share() {
@@ -1123,7 +1205,7 @@
       node = buildVisual(visual[0], base, eager, scale ?
         '(max-width: 780px) calc((100vw - 2.5rem) * ' + scale.toFixed(3) + '), calc(728px * ' + scale.toFixed(3) + ')' :
         '(max-width: 780px) calc(100vw - 2.5rem), 728px');
-      node.className = 'post__media article__image';
+      node.className = 'post__media article__image' + (visual[0].pixel ? ' pixel' : '');
       node.setAttribute('data-at', '0');
       figure.appendChild(scale ? cropped(node, visual[0], cut, 3 / 2, '') : node);
       root.appendChild(figure);
@@ -1135,12 +1217,16 @@
     root.appendChild(meta);
     fillInline(title, post.title, false);
     root.appendChild(title);
-    body = buildText(post.text || '');
+    body = buildText(post.text || '', function (match) {
+      figureItems(match, media).forEach(function (n) { used.push(media[n]); });
+      return buildFigure(match, media, visual, base);
+    });
     body.className = 'article__body';
     paragraphs(body);
     root.appendChild(body);
 
     for (i = 1; i < visual.length; i++) {
+      if (used.indexOf(visual[i]) !== -1) { continue; }
       node = buildVisual(visual[i], base, false, '(max-width: 680px) calc(100vw - 2.5rem), 627px');
       node.className = 'post__media article__media';
       node.setAttribute('data-at', String(i));
@@ -1153,6 +1239,7 @@
       }
     }
     for (i = 0; i < media.length; i++) {
+      if (used.indexOf(media[i]) !== -1) { continue; }
       if (media[i].type === 'app') { root.appendChild(buildApp(media[i], base)); }
       if (media[i].type === 'audio') { root.appendChild(buildAudio(media[i], base)); }
       if (media[i].type === 'file') { root.appendChild(buildFile(media[i], base)); }
@@ -1292,6 +1379,8 @@
   window.feedCover = coverOf;
   window.feedArticleHref = articleHref;
   window.feedSlug = slugOf;
+  window.feedFigure = FIGURE;
+  window.feedHeading = HEADING;
   window.feedBuildArticle = buildArticle;
 
   var container = document.getElementById('posts');
@@ -1642,7 +1731,7 @@
     for (i = 0; i < items.length; i++) {
       slide = el('div', 'viewer__slide');
       node = buildVisual(items[i], FEED, i === at);
-      node.className = 'viewer__media';
+      node.className = 'viewer__media' + (items[i].pixel ? ' pixel' : '');
       placeholder(node, article && article.querySelector('[data-at="' + i + '"]'));
       slide.appendChild(node);
       track.appendChild(slide);
