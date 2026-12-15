@@ -2,7 +2,7 @@
   "posts": [
     {
       "id": "20261215-103000",
-      "date": "2026-12-15T10:30:00+01:00",
+      "date": "2026-12-15T18:04:10+01:00",
       "text": "",
       "media": [
         {
@@ -15,8 +15,7 @@
           "alt": "NA-1: a small aluminium player for the song Am Strand by Notausgäng, with a screen, a switch between real and 8-bit, and a play button",
           "full": true
         }
-      ],
-      "draft": true
+      ]
     },
     {
       "id": "20261215-081043",
