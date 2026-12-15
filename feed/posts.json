@@ -36,22 +36,6 @@
       ]
     },
     {
-      "id": "20261212-005053",
-      "date": "2026-12-12T00:50:53+01:00",
-      "text": "[z-fighting](https://z-fighting.gianlucasavino.com), demo interactive media post",
-      "media": [
-        {
-          "type": "app",
-          "src": "apps/z-fighting.js",
-          "width": 1,
-          "height": 1,
-          "poster": "apps/z-fighting.jpg",
-          "alt": "An Enneper surface fighting its own copy for the same depth"
-        }
-      ],
-      "draft": true
-    },
-    {
       "id": "20261211-211409",
       "date": "2026-12-11T21:14:09+01:00",
       "text": "making money from doing cool stuff with your friends",
