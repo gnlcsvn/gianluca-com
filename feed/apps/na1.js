@@ -3,10 +3,12 @@
 // Post: nur das Geraet, ohne Grund, ganz im Rahmen 4:5. Im Hellen liegt sein Schatten auf dem
 // Papier der Seite, im Dunkeln auf einer etwas helleren Platte (.na1 in css/style.css).
 //
-// Nachrichten zwischen dem Geraet und diesem Skript (postMessage, nur dieselbe Herkunft):
-//   vom Geraet:   'na-ready'                          es ist bereit, das Vorschaubild darf weg
-//                 { na: 'schliessen' }                Escape im Geraet: Vollbild schliessen
-//   zum Geraet:   { na: 'vollbild', an: true|false }  bildschirmfuellend oder wieder als Post
+// Vom Geraet (postMessage, nur dieselbe Herkunft):
+//   'na-ready'             es ist bereit, das Vorschaubild darf weg
+//   { na: 'schliessen' }   Escape im Geraet: Vollbild schliessen
+// Zum Geraet, als direkter Aufruf, damit es noch im selben Bild wirkt:
+//   na.vollbild(an)        bildschirmfuellend oder wieder als Post
+//   na.rahmen()            im Vollbild: wo der Post laege, laege das Geraet darin wie im Feed
 //
 // Es laeuft hoechstens ein Geraet je Seite: zwei zugleich (im Editor etwa Liste und Vorschau)
 // sind dem iPhone zu viel. Ein zweites Feld zeigt sein Vorschaubild und bekommt das Geraet, wenn
@@ -50,7 +52,7 @@
     }
 
     function sage(an) {
-      if (ich.bereit) { ich.frame.contentWindow.postMessage({ na: 'vollbild', an: an }, window.location.origin); }
+      if (ich.bereit) { ich.frame.contentWindow.na.vollbild(an); }
     }
 
     ich.hoert = function (daten) {
@@ -81,11 +83,7 @@
         if (an) { holen(); }
         sage(an);
       },
-      // Der Browser meldet dem iframe seine neue Groesse oft erst ein Bild spaeter: so lange staende das
-      // Geraet falsch im Feld (und hielte sich fuer weggescrollt). Darum gleich.
-      resized: function () {
-        if (ich.bereit) { ich.frame.contentWindow.dispatchEvent(new Event('resize')); }
-      },
+      rect: function () { return ich.bereit ? ich.frame.contentWindow.na.rahmen() : null; },
       focus: function () {
         if (!ich.bereit) { return false; }
         ich.frame.focus({ preventScroll: true });

@@ -592,7 +592,7 @@
   function dark() { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
   var apps = {};
   // Eine App darf ein Objekt zurueckgeben, alles darin ist freiwillig: end() vor dem Entfernen des
-  // Posts, pause() wenn eine andere App das Vollbild bekommt, full(an), resized() und focus() siehe openFull.
+  // Posts, pause() wenn eine andere App das Vollbild bekommt, full(an), rect() und focus() siehe openFull.
   function buildApp(item, base) {
     var box = el('div', 'post__app');
     var name = item.src.replace(/^.*\//, '').replace(/\.js$/, '');
@@ -640,10 +640,10 @@
   // seine Stelle im Post frei, dahinter liegt ein eigener Grund. Es fliegt von seinem Platz auf und
   // zurueck wie die Bilder. Schliessen: "close", Escape, Zurueck (ein Eintrag im Verlauf).
   //
-  // Die App erfaehrt es ueber full(an): beim Oeffnen einen Schritt, bevor ihr Feld gross wird, beim
-  // Schliessen einen Schritt, nachdem es wieder klein ist. So rechnet sie nie mit der Post-Ansicht
-  // in einem grossen Feld. resized() kommt sofort, wenn das Feld seine Groesse gewechselt hat, noch vor
-  // dem naechsten Bild. focus() nimmt den Fokus (true), sonst bekommt ihn "close".
+  // Die App erfaehrt es ueber full(an), sobald ihr Feld seine neue Groesse hat und noch vor dem
+  // naechsten Bild. rect() sagt, wo im grossen Feld der Post laege, wenn sie ihn anders legt als mittig
+  // in seinem Format: von dort und dorthin fliegt sie, sonst spraenge ihr Inhalt an den Enden des Flugs.
+  // focus() nimmt den Fokus (true), sonst bekommt ihn "close".
 
   var full = null;          // das offene Vollbild einer App, sonst null
   var fullPlace = '';       // Adresse, unter der es zuletzt offen war, solange die Seite danach nicht neu gebaut wurde
@@ -656,10 +656,6 @@
 
   function tellFull(box, on) {
     if (box.feedApp && box.feedApp.full) { box.feedApp.full(on); }
-  }
-
-  function resized(box) {
-    if (box.feedApp && box.feedApp.resized) { box.feedApp.resized(); }
   }
 
   // "fullscreen" in den Kopf eines Posts, fuer jede seiner Apps, die es kann.
@@ -694,11 +690,20 @@
     if (wait && wait.catch) { wait.catch(function () { /* schon draussen */ }); }
   }
 
-  // So gross steht die App im Feld v.box: ihr Format aus posts.json, ganz zu sehen und mittig.
+  // Wo der Post im grossen Feld v.box liegt: wie die App es sagt, sonst sein Format aus posts.json,
+  // ganz zu sehen und mittig.
   function fullRect(v) {
     var w = v.box.offsetWidth, h = v.box.offsetHeight, r = (v.item.width || 1) / (v.item.height || 1);
-    var iw = Math.min(w, h * r);
+    var iw = Math.min(w, h * r), own = v.box.feedApp && v.box.feedApp.rect && v.box.feedApp.rect();
+    if (own) { return { left: v.box.offsetLeft + own.left, top: v.box.offsetTop + own.top, width: own.width, height: own.height }; }
     return { left: v.box.offsetLeft + (w - iw) / 2, top: v.box.offsetTop + (h - iw / r) / 2, width: iw, height: iw / r };
+  }
+
+  // Das grosse Feld so zeigen, als laege sein Post im Rechteck rect. Verkleinert wird um die Mitte des Posts.
+  function flyTo(v, rect) {
+    var r = fullRect(v);
+    v.box.style.transformOrigin = (r.left - v.box.offsetLeft + r.width / 2) + 'px ' + (r.top - v.box.offsetTop + r.height / 2) + 'px';
+    v.box.style.transform = flight(r, rect);
   }
 
   // Der Post steht wieder so hoch im Fenster wie beim Oeffnen, auch wenn das Telefon inzwischen
@@ -737,15 +742,11 @@
     window.history.pushState({ full: true }, '', window.location.href);
     fullPlace = window.location.href;
     hush(box, true);
-    tellFull(box, true);
-    // Erst nach der Nachricht an die App, und nicht im naechsten Bild (requestAnimationFrame),
-    // sonst zeigte ein iframe ein Bild lang seine alte Ansicht im neuen Feld.
-    window.setTimeout(function () { growFull(v, rect); }, 0);
+    growFull(v, rect);
   }
 
   function growFull(v, rect) {
     var box = v.box, root = document.documentElement, gap;
-    if (full !== v || !box.parentNode) { return; }
     gap = window.innerWidth - root.clientWidth;   // der Platz des Rollbalkens bleibt frei
     root.classList.add('full-open');
     root.setAttribute('data-full', v.item.src.replace(/^.*\//, '').replace(/\.js$/, ''));
@@ -754,7 +755,7 @@
     box.parentNode.insertBefore(v.ground, box);
     box.appendChild(v.close);
     box.classList.add('post__app--full');
-    resized(box);
+    tellFull(box, true);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-label', 'fullscreen');
@@ -767,7 +768,7 @@
     }
     if (still() || !onScreen(rect)) { alone(); return; }
     v.ground.style.opacity = v.close.style.opacity = '0';
-    box.style.transform = flight(fullRect(v), rect);
+    flyTo(v, rect);
     void box.offsetWidth;
     box.style.transition = FLY;
     v.ground.style.transition = v.close.style.transition = FADE_IN;
@@ -791,14 +792,13 @@
       [v.space, v.ground, v.close].forEach(function (n) { if (n.parentNode) { n.parentNode.removeChild(n); } });
       box.classList.remove('post__app--full');
       ['role', 'aria-modal', 'aria-label'].forEach(function (n) { box.removeAttribute(n); });
-      box.style.transition = box.style.transform = '';
+      box.style.transition = box.style.transform = box.style.transformOrigin = '';
       root.classList.remove('full-open');
       root.removeAttribute('data-full');
       root.style.paddingRight = '';
-      resized(box);
+      tellFull(box, false);
       realign(v);
       hush(box, false);
-      window.setTimeout(function () { if (!full || full.box !== box) { tellFull(box, false); } }, 0);
       if (v.button.isConnected) { v.button.focus({ preventScroll: true }); }
       if (!v.real) { return; }
       // Der Browser verlaesst sein Vollbild erst jetzt und aendert dabei die Groesse des Fensters.
@@ -812,7 +812,7 @@
     box.style.transition = FLY;
     v.ground.style.transition = FADE_OUT;
     v.close.style.transition = QUICK;
-    box.style.transform = flight(fullRect(v), rect);
+    flyTo(v, rect);
     v.ground.style.opacity = v.close.style.opacity = '0';
     after(box, 'transform', finish);
   }
