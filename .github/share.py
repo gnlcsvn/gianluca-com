@@ -41,7 +41,7 @@ POSTS = os.path.join(FEED, 'posts.json')
 PAGES = os.path.join(FEED, 'p')
 WRITING = 'writing'
 SLUG = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')   # nur so etwas wird ein Ordner unter writing/
-TEMPLATE = '6'                       # hochzaehlen, wenn sich Seite oder Vorschaubild aendern
+TEMPLATE = '7'                       # hochzaehlen, wenn sich Seite oder Vorschaubild aendern
 SIZE = (1200, 630)
 PAPER, INK, QUIET = (251, 250, 247), (27, 27, 29), (138, 137, 133)
 FONTS = [
@@ -543,10 +543,10 @@ def article_page(post, slug, version, more=()):
             attrs.append('width="%d" height="%d"' % (cover['width'], cover['height']))
         attrs.append('alt="%s"' % html.escape(cover.get('alt', ''), quote=True))
         if crop:
-            box, style = crop_style(crop, cover['width'], cover['height'])
+            box, style = crop_style(crop, cover['width'], cover['height'], 1.5)
             attrs.append('style="%s"' % style)
-            figure = ('      <figure class="article__figure"><span class="post__crop" style="%s"><img %s></span></figure>\n'
-                      % (box, ' '.join(attrs)))
+            figure = ('      <figure class="article__figure"><span class="post__crop"><img %s></span></figure>\n'
+                      % ' '.join(attrs))
         else:
             figure = '      <figure class="article__figure"><img %s></figure>\n' % ' '.join(attrs)
     # wie in js/feed.js (paragraphs): im Artikel ist jede Zeile ein Absatz

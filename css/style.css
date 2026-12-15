@@ -437,10 +437,10 @@ img.post__media, video.post__media { border-radius: 8px; }
 .posts--article { max-width: var(--article-col); }
 .article { display: flex; flex-direction: column; font-size: var(--article-small); overflow-wrap: break-word; }
 .article__figure { align-self: flex-start; width: var(--article-wide); max-width: none; margin: 0 0 24px calc((100% - var(--article-wide)) / 2); }
-/* Das Bild oben ist hoechstens 60 % der Fensterhoehe hoch (der Titel steht noch im ersten Bild),
-   beschnitten von oben her wie auf der Karte; mit Ausschnitt mittig um ihn. Ganz im Vollbild. */
-.article__image { margin: 0; max-height: 60vh; max-height: 60svh; object-fit: cover; object-position: center top; }
-.article__figure .post__crop { max-height: 60vh; max-height: 60svh; border-radius: 8px; }
+/* Das Bild oben hat immer das Format 3 : 2 (entschieden am 2026-12-15), auf jedem Geraet: die Mitte
+   des Bildes, mit gewaehltem Ausschnitt die Mitte des Ausschnitts. Ganz im Vollbild. */
+.article__image { margin: 0; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; object-position: center; }
+.article__figure .post__crop { aspect-ratio: 3 / 2; border-radius: 8px; }
 .article__meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1em; color: var(--leise-text); }
 .article__title {
   margin: 8px 0 0; padding: 0 0 24px; border-bottom: 1px solid var(--linie);

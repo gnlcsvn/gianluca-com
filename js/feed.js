@@ -1119,13 +1119,13 @@
     if (visual.length) {
       figure = el('figure', 'article__figure');
       // mit gewaehltem Ausschnitt steht das Bild groesser im Rahmen, als der Rahmen breit ist
-      scale = cut ? cropScale(visual[0], cut) : 0;
+      scale = cut ? cropScale(visual[0], cut, 3 / 2) : 0;
       node = buildVisual(visual[0], base, eager, scale ?
         '(max-width: 780px) calc((100vw - 2.5rem) * ' + scale.toFixed(3) + '), calc(728px * ' + scale.toFixed(3) + ')' :
         '(max-width: 780px) calc(100vw - 2.5rem), 728px');
       node.className = 'post__media article__image';
       node.setAttribute('data-at', '0');
-      figure.appendChild(scale ? cropped(node, visual[0], cut, 0, '') : node);
+      figure.appendChild(scale ? cropped(node, visual[0], cut, 3 / 2, '') : node);
       root.appendChild(figure);
     }
     time.setAttribute('datetime', post.date || '');
