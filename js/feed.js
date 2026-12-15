@@ -631,7 +631,8 @@
 
   // ---------- Vollbild fuer Apps ----------
   //
-  // Hat der Eintrag einer App in posts.json "full": true, steht im Kopf des Posts "fullscreen".
+  // Hat der Eintrag einer App in posts.json "full": true, steht im Kopf des Posts "fullscreen",
+  // aber nur, wo der Post allein steht (show): im Feed sieht er aus wie jeder andere.
   // Dann fuellt dieselbe laufende App den Bildschirm, ohne Feed und ohne Browser, wo der das kann
   // (Fullscreen API: Rechner, Android, iPad; das iPhone kennt sie nicht, dort deckt die App die
   // Seite ab). Das Feld der App wird dafuer nie im DOM umgehaengt, sonst laedt ein iframe neu und die
@@ -643,7 +644,6 @@
   // Schliessen einen Schritt, nachdem es wieder klein ist. So rechnet sie nie mit der Post-Ansicht
   // in einem grossen Feld. resized() kommt sofort, wenn das Feld seine Groesse gewechselt hat, noch vor
   // dem naechsten Bild. focus() nimmt den Fokus (true), sonst bekommt ihn "close".
-  // Auch im Editor (/post/); window.feedFull.box() ist das Feld im Vollbild oder null.
 
   var full = null;          // das offene Vollbild einer App, sonst null
   var fullPlace = '';       // Adresse, unter der es zuletzt offen war, solange die Seite danach nicht neu gebaut wurde
@@ -662,13 +662,19 @@
     if (box.feedApp && box.feedApp.resized) { box.feedApp.resized(); }
   }
 
-  function addFull(head, box, item) {
-    var button = el('button', 'post__share post__full', 'fullscreen');
+  // "fullscreen" in den Kopf eines Posts, fuer jede seiner Apps, die es kann.
+  function addFulls(article, post) {
+    var boxes = article.querySelectorAll('.post__app');
     var group = el('span', 'post__controls');
-    button.type = 'button';
-    button.addEventListener('click', function () { openFull(box, item, button); });
-    group.appendChild(button);
-    head.appendChild(group);
+    (post.media || []).filter(function (item) { return item.type === 'app'; }).forEach(function (item, i) {
+      var button;
+      if (!item.full) { return; }
+      button = el('button', 'post__share post__full', 'fullscreen');
+      button.type = 'button';
+      button.addEventListener('click', function () { openFull(boxes[i], item, button); });
+      group.appendChild(button);
+    });
+    if (group.firstChild) { article.querySelector('.post__head').appendChild(group); }
   }
 
   // Das echte Vollbild des Browsers. Er darf ablehnen; die App deckt die Seite trotzdem ab.
@@ -839,7 +845,7 @@
     if (full) { closeFull(); } else if (fullPlace !== window.location.href) { return; }
     e.stopImmediatePropagation();
   });
-  window.feedFull = { close: leaveFull, box: function () { return full ? full.box : null; } };
+  window.feedFull = { close: leaveFull };
 
   function buildAudio(item, base) {
     var box = el('div', 'post__audio');
@@ -870,7 +876,7 @@
     var time = el('time', '', formatDate(post.date));
     var media = post.media || [];
     var visual = [];
-    var i, app;
+    var i;
 
     article.id = post.id;
     date.href = '#' + post.id;
@@ -894,10 +900,7 @@
       }
     }
     for (i = 0; i < media.length; i++) {
-      if (media[i].type === 'app') {
-        app = article.appendChild(buildApp(media[i], base));
-        if (media[i].full) { addFull(head, app, media[i]); }
-      }
+      if (media[i].type === 'app') { article.appendChild(buildApp(media[i], base)); }
       if (media[i].type === 'audio') { article.appendChild(buildAudio(media[i], base)); }
       if (media[i].type === 'file') { article.appendChild(buildFile(media[i], base)); }
     }
@@ -974,7 +977,7 @@
 
   // ---------- Nur auf der Feed-Seite: Teilen, lange Texte, ein Post allein, Vollbild ----------
 
-  var all = [];
+  var all = [];             // auch Entwuerfe: im Feed stehen sie nicht, unter ihrer Adresse "#<id>" schon
   // Auf der eigenen Seite eines Posts (feed/p/<id>/, erzeugt von .github/share.py) steht
   // am Container, welcher Post gemeint ist und wo der Ordner feed/ liegt.
   var FEED = container.getAttribute('data-feed') || '';
@@ -982,10 +985,12 @@
 
   // Die Adresse zum Teilen: die eigene Seite des Posts. Nur sie hat die Angaben, aus
   // denen WhatsApp, iMessage und andere eine Vorschau mit Bild bauen.
+  // Ein Entwurf hat noch keine.
   function linkTo(id) {
     var a = document.createElement('a');
+    var post = find(id);
     a.href = FEED || './';
-    return a.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'p/' + id + '/';
+    return a.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + (post && post.draft ? '#' + id : 'p/' + id + '/');
   }
 
   // Eine kurze Meldung unten am Fensterrand, die von selbst wieder verschwindet.
@@ -1067,7 +1072,6 @@
     fullPlace = '';
     try { id = decodeURIComponent(id); } catch (e) { id = ''; }
     post = id ? find(id) : null;
-    container.classList.toggle('posts--one', !!post);
     if (post || ONLY) {
       render(container, post ? [post] : [], FEED);
       if (!post) { container.innerHTML = ''; note(container, 'This post no longer exists.'); }
@@ -1082,12 +1086,12 @@
         });
       }
       container.insertBefore(back, container.firstChild);
-      if (post) { addShare(container.querySelector('.post')); }
+      if (post) { addFulls(container.querySelector('.post'), post); addShare(container.querySelector('.post')); }
       openable();
       if (!ONLY) { window.scrollTo(0, 0); }
       return;
     }
-    render(container, all, FEED);
+    render(container, all.filter(function (p) { return !p.draft; }), FEED);
     articles = container.querySelectorAll('.post');
     for (i = 0; i < articles.length; i++) { addShare(articles[i]); addMore(articles[i]); }
     openable();
@@ -1511,8 +1515,7 @@
       return res.json();
     })
     .then(function (data) {
-      // Entwuerfe ("draft": true) sieht nur der Editor.
-      all = (data.posts || []).filter(function (post) { return !post.draft; });
+      all = data.posts || [];
       show('');
     })
     .catch(function () {

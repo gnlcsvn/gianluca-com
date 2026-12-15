@@ -1004,7 +1004,6 @@
         if (item.old.poster) { entry.poster = located(item.old.poster); }
         if (item.old.processing) { entry.processing = true; }
         if (item.old.posterDark) { entry.posterDark = located(item.old.posterDark); }
-        if (item.old.full) { entry.full = true; }
         media.push(entry);
       } else {
         media.push({ type: item.kind, src: item.url, width: item.width, height: item.height, name: item.name, size: item.file.size });
@@ -1061,6 +1060,7 @@
 
   function addControls(article) {
     var head = article.querySelector('.post__head');
+    var date = head.querySelector('.post__date');
     var box = el('span', 'post__controls');
     var state = el('span', 'post__state');
     var edit = el('button', 'editor__quiet', 'edit');
@@ -1090,13 +1090,14 @@
     no.addEventListener('click', function () { asking(false); del.focus(); });
     yes.addEventListener('click', function () { asking(false); remove(article.id, article); });
 
+    // Das Datum fuehrt wie im Feed zum Post allein, auch bei einem Entwurf.
+    date.href = '../feed/#' + article.id;
+    if (out) { date.appendChild(document.createTextNode(' (draft)')); }
+
     ask.appendChild(yes);
     ask.appendChild(no);
     box.appendChild(state);
     if (out) {
-      // Ein Entwurf hat noch kein Datum, das zaehlt: links steht stattdessen "(draft)".
-      head.querySelector('.post__date').hidden = true;
-      head.insertBefore(el('span', 'post__draft', '(draft)'), head.firstChild);
       out.type = 'button';
       out.addEventListener('click', function () { release(article.id); });
       box.appendChild(out);
@@ -1384,7 +1385,7 @@
     if (!quiet) { say('Loading ...'); }
     loadState()
       .then(function (state) {
-        if (busy || window.feedFull.box()) { return; }   // inzwischen wird gepostet: die Liste kommt danach neu
+        if (busy) { return; }             // inzwischen wird gepostet: die Liste kommt danach neu
         showList(state.data.posts, state.when);
         if (!quiet) { say(''); }
       })
@@ -1501,8 +1502,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { return; }
     checkVersion();
-    // nicht, waehrend eine App der Liste das Vollbild hat: die Liste wird dabei neu gebaut
-    if (token && !busy && !window.feedFull.box()) { showEditor(true); }
+    if (token && !busy) { showEditor(true); }
   });
 
   // Werkzeuge: am grossen Bildschirm von Anfang an offen, am Telefon erst auf Wunsch.

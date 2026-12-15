@@ -102,7 +102,6 @@ a:focus-visible { outline: 1px solid var(--blau); outline-offset: 3px; }
 .post__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; margin: 0 0 0.5rem; }
 .post__date { color: var(--leise); white-space: nowrap; }
 .post__full { white-space: nowrap; }
-.posts--one .post__full { color: var(--blau); }   /* Post allein: dafuer ist man hier */
 .post__controls { display: flex; gap: 1.1rem; white-space: nowrap; }
 .post__share, .post__more { font: inherit; color: var(--leise); background: none; border: 0; margin: 0; padding: 0; cursor: pointer; }
 .post__share:hover, .post__more:hover { color: var(--blau); text-decoration: underline; }
@@ -118,7 +117,6 @@ a:focus-visible { outline: 1px solid var(--blau); outline-offset: 3px; }
   background: var(--knopf); color: var(--papier); border-radius: 2px; overflow-wrap: anywhere; text-align: center;
 }
 .toast__field { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
-.post__draft { color: var(--leise); }
 .post__state { color: var(--tinte); }
 .post__state--live { color: var(--leise); }
 .post__state:empty { display: none; }
