@@ -11,6 +11,7 @@
 :root { --u: 4.6px; --ink: #2b2c30; --orange: #ff4a1c; --ease: cubic-bezier(.3, .7, .3, 1); }   
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html, body, body * { touch-action: manipulation; }               
 html { overflow: hidden auto; }                                  
 body { min-height: 100dvh; display: grid; grid-template-rows: 1fr; justify-items: center; align-items: center; overflow: clip; padding: 12px 0;
 background: radial-gradient(90% 70% at 34% 18%, #ecece9 0%, #dededb 48%, #cfcfcc 100%) fixed; color: var(--ink);

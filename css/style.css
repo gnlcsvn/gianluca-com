@@ -200,7 +200,7 @@ img.post__media, video.post__media { border-radius: 8px; }
 
 /* Ein interaktives Stueck im Post (feed.js, buildApp; die App selbst in feed/apps/). Wie ein Bild:
    gleiche Ecken; senkrecht scrollt man darueber hinweg (touch-action: pan-y), seitwaerts greift man es. */
-.post__app { position: relative; margin: 0 0 0.6rem; border-radius: 8px; overflow: hidden; }
+.post__app { position: relative; margin: 0 0 0.6rem; border-radius: 8px; overflow: hidden; touch-action: manipulation; }   /* Doppeltippen zoomt nicht */
 .post__app-poster, .post__app canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
 .post__app canvas {
   touch-action: pan-y; cursor: grab; outline: none; border-radius: 8px;
