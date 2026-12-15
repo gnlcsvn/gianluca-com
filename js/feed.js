@@ -617,6 +617,7 @@
       }
       apps[name].then(function () {
         if (!window.feedApps || !window.feedApps[name] || !box.isConnected) { return; }
+        onGrid(box);
         box.feedApp = window.feedApps[name](box) || null;
         if (full && full.box === box) { tellFull(box, true); }   // geoeffnet, bevor die App da war
       }, function () { /* ohne Skript bleibt das Vorschaubild stehen */ });
@@ -699,9 +700,20 @@
     return { left: v.box.offsetLeft + (w - iw) / 2, top: v.box.offsetTop + (h - iw / r) / 2, width: iw, height: iw / r };
   }
 
+  // Das Feld im Post auf ganze Pixel der Seite ruecken (hoechstens einen halben). Einen krummen Platz rundet
+  // jeder Browser anders, wenn er einen iframe zeichnet, und nach dem Flug ruckte es um einen Bildpunkt.
+  function onGrid(box) {
+    var r, x, y;
+    if (full && full.box === box) { return; }
+    box.style.left = box.style.top = '';
+    r = box.getBoundingClientRect(); x = r.left + window.pageXOffset; y = r.top + window.pageYOffset;
+    box.style.left = (Math.round(x) - x) + 'px'; box.style.top = (Math.round(y) - y) + 'px';
+  }
+
   // Das grosse Feld so zeigen, als laege sein Post im Rechteck rect. Verkleinert wird um die Mitte des Posts.
   function flyTo(v, rect) {
-    var r = fullRect(v);
+    var r = fullRect(v), y = window.pageYOffset;
+    rect = { left: Math.round(rect.left), top: Math.round(rect.top + y) - y, width: rect.width, height: rect.height };   // dort liegt es, siehe onGrid
     v.box.style.transformOrigin = (r.left - v.box.offsetLeft + r.width / 2) + 'px ' + (r.top - v.box.offsetTop + r.height / 2) + 'px';
     v.box.style.transform = flight(r, rect);
   }
@@ -728,8 +740,10 @@
   }
 
   function openFull(box, item, button) {
-    var rect = box.getBoundingClientRect(), root = document.documentElement, v;
+    var root = document.documentElement, rect, v;
     if (full || root.classList.contains('full-open')) { return; }
+    onGrid(box);
+    rect = box.getBoundingClientRect();
     v = full = {
       box: box, item: item, button: button, top: rect.top, real: false, leaving: false,
       space: el('div', 'post__app-space'), ground: el('div', 'full__ground'), close: el('button', 'full__close', 'close')
@@ -755,6 +769,7 @@
     box.parentNode.insertBefore(v.space, box);
     box.parentNode.insertBefore(v.ground, box);
     box.appendChild(v.close);
+    box.style.left = box.style.top = '';
     box.classList.add('post__app--full');
     tellFull(box, true);
     box.setAttribute('role', 'dialog');
@@ -797,6 +812,7 @@
       root.classList.remove('full-open');
       root.removeAttribute('data-full');
       root.style.paddingRight = '';
+      onGrid(box);
       tellFull(box, false);
       realign(v);
       hush(box, false);
@@ -838,6 +854,7 @@
     }
     if (realFull()) { full.real = true; } else if (full.real) { leaveFull(); }
   }
+  window.addEventListener('resize', function () { Array.prototype.forEach.call(document.querySelectorAll('.post__app'), onGrid); });
   document.addEventListener('fullscreenchange', realChanged);
   document.addEventListener('webkitfullscreenchange', realChanged);
   document.addEventListener('keydown', function (e) {
