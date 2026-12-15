@@ -739,6 +739,7 @@
     if (box.style.aspectRatio) { v.space.style.aspectRatio = box.style.aspectRatio; }
     else { v.space.style.height = rect.height + 'px'; }
     askReal();                                     // muss direkt auf den Klick folgen
+    if ('scrollRestoration' in window.history) { window.history.scrollRestoration = 'manual'; }   // Safari rollt sonst beim Zurueck selbst, nach der Landung
     window.history.pushState({ full: true }, '', window.location.href);
     fullPlace = window.location.href;
     hush(box, true);
@@ -800,6 +801,9 @@
       realign(v);
       hush(box, false);
       if (v.button.isConnected) { v.button.focus({ preventScroll: true }); }
+      window.setTimeout(function () {
+        if (!full && 'scrollRestoration' in window.history) { window.history.scrollRestoration = 'auto'; }
+      }, 600);
       if (!v.real) { return; }
       // Der Browser verlaesst sein Vollbild erst jetzt und aendert dabei die Groesse des Fensters.
       function again() { realign(v); }
