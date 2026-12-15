@@ -1,6 +1,19 @@
 {
   "posts": [
     {
+      "id": "20261215-072354",
+      "date": "2026-12-15T07:23:54+01:00",
+      "text": "Treat your prompts as magic spells,\nbut remember: a spell is not a wish.\n\nA wish relies on hope and leaves the execution up to chance, while a spell requires exact words, clear intent, and strict rules to produce a predictable result.",
+      "media": [
+        {
+          "type": "image",
+          "src": "media/20261215-072354-1.jpg",
+          "width": 1024,
+          "height": 1024
+        }
+      ]
+    },
+    {
       "id": "20261212-173544",
       "date": "2026-12-12T17:35:44+01:00",
       "text": "Weissenberge, 8766 Matt",
