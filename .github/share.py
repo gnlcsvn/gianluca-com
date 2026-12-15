@@ -28,10 +28,11 @@ NAME = 'Gian-Luca Savino'
 FEED = 'feed'
 POSTS = os.path.join(FEED, 'posts.json')
 PAGES = os.path.join(FEED, 'p')
-TEMPLATE = '3'                       # hochzaehlen, wenn sich Seite oder Vorschaubild aendern
+TEMPLATE = '4'                       # hochzaehlen, wenn sich Seite oder Vorschaubild aendern
 SIZE = (1200, 630)
 PAPER, INK, QUIET = (251, 250, 247), (27, 27, 29), (138, 137, 133)
 FONTS = [
+    'fonts/IBMPlexMono-Regular.ttf',     # die Schrift der Website (IBM Plex Mono), liegt im Repository
     '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
     '/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf',
     '/System/Library/Fonts/Supplemental/Courier New.ttf',
@@ -153,6 +154,7 @@ PAGE = '''<!DOCTYPE html>
   <meta name="twitter:image" content="{image}">
   <link rel="icon" href="/favicon.png" sizes="64x64" type="image/png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/plex-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../../../css/style.css?v={version}">
 </head>
 <body>
