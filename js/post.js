@@ -1029,7 +1029,7 @@
     current = posts;
     window.feedRender(list, posts, '../feed/');
     articles = list.querySelectorAll('.post');
-    for (i = 0; i < articles.length; i++) { addControls(articles[i]); }
+    for (i = 0; i < articles.length; i++) { addControls(articles[i]); window.feedMore(articles[i]); }
     media = list.querySelectorAll('.post__media, .post__file');
     for (i = 0; i < media.length; i++) {
       src = (media[i].getAttribute('src') || media[i].getAttribute('href')).replace('../feed/', '').replace(/#.*$/, '');

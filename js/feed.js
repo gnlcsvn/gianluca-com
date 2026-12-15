@@ -711,7 +711,34 @@
     }
   }
 
+  var CLAMP_LINES = 14;   // laengere Texte werden im Feed auf so viele Zeilen gekuerzt
+  var LONG_LINES = 18;    // ... aber erst, wenn sie deutlich laenger sind
+
+  // Lange Texte: gekuerzt, mit "more" zum Ausklappen. Im Feed und in der Liste des Editors.
+  function addMore(article) {
+    var text = article.querySelector('.post__text');
+    var line, button;
+    if (!text) { return; }
+    line = parseFloat(window.getComputedStyle(text).lineHeight) || 22;
+    if (text.scrollHeight <= line * LONG_LINES) { return; }
+    button = el('button', 'post__more', 'more');
+    button.type = 'button';
+    button.setAttribute('aria-expanded', 'false');
+    text.style.maxHeight = (line * CLAMP_LINES) + 'px';
+    text.className = 'post__text post__text--clamped';
+    button.addEventListener('click', function () {
+      var open = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      button.textContent = open ? 'less' : 'more';
+      text.className = open ? 'post__text' : 'post__text post__text--clamped';
+      text.style.maxHeight = open ? '' : (line * CLAMP_LINES) + 'px';
+      if (!open) { article.scrollIntoView(); }
+    });
+    text.parentNode.insertBefore(button, text.nextSibling);
+  }
+
   window.feedRender = render;
+  window.feedMore = addMore;
   window.feedBuildPost = buildPost;
   window.feedRelease = release;
 
@@ -725,8 +752,6 @@
   // am Container, welcher Post gemeint ist und wo der Ordner feed/ liegt.
   var FEED = container.getAttribute('data-feed') || '';
   var ONLY = container.getAttribute('data-post') || '';
-  var CLAMP_LINES = 14;   // laengere Texte werden im Feed auf so viele Zeilen gekuerzt
-  var LONG_LINES = 18;    // ... aber erst, wenn sie deutlich laenger sind
 
   // Die Adresse zum Teilen: die eigene Seite des Posts. Nur sie hat die Angaben, aus
   // denen WhatsApp, iMessage und andere eine Vorschau mit Bild bauen.
@@ -797,29 +822,6 @@
       );
     });
     article.querySelector('.post__head').appendChild(button);
-  }
-
-  // Lange Texte: gekuerzt, mit "more" zum Ausklappen.
-  function addMore(article) {
-    var text = article.querySelector('.post__text');
-    var line, button;
-    if (!text) { return; }
-    line = parseFloat(window.getComputedStyle(text).lineHeight) || 22;
-    if (text.scrollHeight <= line * LONG_LINES) { return; }
-    button = el('button', 'post__more', 'more');
-    button.type = 'button';
-    button.setAttribute('aria-expanded', 'false');
-    text.style.maxHeight = (line * CLAMP_LINES) + 'px';
-    text.className = 'post__text post__text--clamped';
-    button.addEventListener('click', function () {
-      var open = button.getAttribute('aria-expanded') !== 'true';
-      button.setAttribute('aria-expanded', open ? 'true' : 'false');
-      button.textContent = open ? 'less' : 'more';
-      text.className = open ? 'post__text' : 'post__text post__text--clamped';
-      text.style.maxHeight = open ? '' : (line * CLAMP_LINES) + 'px';
-      if (!open) { article.scrollIntoView(); }
-    });
-    text.parentNode.insertBefore(button, text.nextSibling);
   }
 
   function find(id) {
