@@ -806,6 +806,7 @@
 
     setze('ruhe');
     groesse();
+    return { pause: pause };   // feed.js: eine andere App bekommt das Vollbild
   }
 
   window.feedApps = window.feedApps || {};

@@ -101,6 +101,8 @@ a:focus-visible { outline: 1px solid var(--blau); outline-offset: 3px; }
 .post { margin: 0 0 3.5rem; scroll-margin-top: 1.5rem; }
 .post__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; margin: 0 0 0.5rem; }
 .post__date { color: var(--leise); white-space: nowrap; }
+.post__full { white-space: nowrap; }
+.posts--one .post__full { color: var(--blau); }   /* Post allein: dafuer ist man hier */
 .post__controls { display: flex; gap: 1.1rem; white-space: nowrap; }
 .post__share, .post__more { font: inherit; color: var(--leise); background: none; border: 0; margin: 0; padding: 0; cursor: pointer; }
 .post__share:hover, .post__more:hover { color: var(--blau); text-decoration: underline; }
@@ -225,6 +227,47 @@ img.post__media, video.post__media { border-radius: 8px; }
 .zf__ecke--ur { bottom: calc(1.5% + 4px); right: calc(1.5% + 4px); border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 7px; --x: 8px; --y: 8px; }
 .zf--zieht .zf__ecke { opacity: 1; transform: translate(0, 0); transition: transform 0.42s cubic-bezier(0.3, 2, 0.45, 1), opacity 0.08s ease; }
 @media (prefers-reduced-motion: reduce) { .post__app canvas, .zf__ecke { transition: none !important; } }
+/* Vollbild einer App (feed.js, openFull): dasselbe Feld, nur fest ueber dem ganzen Fenster, im
+   sicheren Bereich des Telefons. Dahinter ein eigener Grund, der einblendet; steht er, ist alles
+   andere unsichtbar (.full-alone), damit auch hinter durchscheinenden Leisten des Browsers kein
+   Feed liegt. --grund ist die Farbe dafuer, eine App kann sie ueber [data-full="<name>"] setzen. */
+.full-open, .full-open body { overflow: hidden; }
+.full-alone { background: var(--grund, var(--papier)); }
+.full-alone body { visibility: hidden; }
+.full-alone .post__app--full, .full-alone .full__ground { visibility: visible; }
+.full__ground { position: fixed; inset: 0; z-index: 100; background: var(--grund-bild, none) var(--grund, var(--papier)); touch-action: none; }
+.post__app--full {
+  --rand: 0px;
+  position: fixed; z-index: 101; margin: 0; border-radius: 0; touch-action: none; overscroll-behavior: contain;
+  top: calc(env(safe-area-inset-top) + var(--rand)); left: env(safe-area-inset-left);
+  width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2 * var(--rand));
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2 * var(--rand));
+}
+/* Fast so breit wie hoch (Tablet): oben bleibt Platz fuer "close", sonst ist neben der App genug */
+@media (min-aspect-ratio: 7/10) and (max-aspect-ratio: 1/1) { .post__app--full { --rand: 2.4rem; } }
+.post__app--full .post__app-poster { object-fit: contain; }
+.post__app-space { margin: 0 0 0.6rem; }
+.full__close {
+  position: fixed; top: calc(env(safe-area-inset-top) + 0.6rem); right: calc(env(safe-area-inset-right) + 0.6rem); z-index: 1;
+  font: inherit; color: var(--leise); background: none; border: 0; padding: 0.5rem 0.6rem; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.full__close:hover { color: var(--tinte); }
+.full__close:focus-visible { outline: 1px solid var(--blau); }
+
+/* NA-1 (feed/apps/na1.js): das Geraet liegt auf der Seite. Hell: auf ihrem Papier, zu sehen ist nur
+   sein Schatten. Dunkel: auf einer etwas helleren, ruhig beleuchteten Platte in der Groesse des Posts,
+   sonst haette der Schatten nichts, worauf er fallen kann; im Vollbild wird sie zum Grund. */
+.na1__frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: transparent; visibility: hidden; }
+.na1--da .na1__frame { visibility: inherit; }
+.na1--da .post__app-poster { visibility: hidden; }
+@media (prefers-color-scheme: dark) {
+  .na1 { background: radial-gradient(120% 100% at 26% 12%, #4b4a4c 0%, #3d3c3f 45%, #2f2f32 100%); }
+  .na1.post__app--full { background: none; }
+  [data-full="na1"] { --grund: #2f2f32; --grund-bild: radial-gradient(75% 75% at 42% 36%, #464547 0%, #3b3a3d 45%, #2f2f32 100%); }
+}
+
 /* Die Tafel (feed.js, plate): der gemeinsame Rahmen der interaktiven Stuecke, im Stil der Seite.
    Oben das Bild (die Buehne) mit den Ecken der Bilder, darunter Zeilen in der einen Schrift und
    Groesse der Seite, Name leise, Wert in Tinte. Nichts ist fett, nichts gross.

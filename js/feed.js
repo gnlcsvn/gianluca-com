@@ -589,7 +589,10 @@
     var m = document.currentScript && /[?&]v=(\d+)/.exec(document.currentScript.src || '');
     return m ? '?v=' + m[1] : '';
   })();
+  function dark() { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
   var apps = {};
+  // Eine App darf ein Objekt zurueckgeben, alles darin ist freiwillig: end() vor dem Entfernen des
+  // Posts, pause() wenn eine andere App das Vollbild bekommt, full(an), resized() und focus() siehe openFull.
   function buildApp(item, base) {
     var box = el('div', 'post__app');
     var name = item.src.replace(/^.*\//, '').replace(/\.js$/, '');
@@ -599,7 +602,7 @@
       poster = el('img', 'post__app-poster');
       poster.alt = item.alt || '';
       poster.loading = 'lazy';
-      poster.src = base + item.poster + STAND;
+      poster.src = base + (item.posterDark && dark() ? item.posterDark : item.poster) + STAND;
       box.appendChild(poster);
     }
     function start() {
@@ -613,7 +616,9 @@
         });
       }
       apps[name].then(function () {
-        if (window.feedApps && window.feedApps[name] && box.isConnected) { window.feedApps[name](box); }
+        if (!window.feedApps || !window.feedApps[name] || !box.isConnected) { return; }
+        box.feedApp = window.feedApps[name](box) || null;
+        if (full && full.box === box) { tellFull(box, true); }   // geoeffnet, bevor die App da war
       }, function () { /* ohne Skript bleibt das Vorschaubild stehen */ });
     }
     if (!window.IntersectionObserver) { window.setTimeout(start, 0); return box; }
@@ -623,6 +628,218 @@
     seen.observe(box);
     return box;
   }
+
+  // ---------- Vollbild fuer Apps ----------
+  //
+  // Hat der Eintrag einer App in posts.json "full": true, steht im Kopf des Posts "fullscreen".
+  // Dann fuellt dieselbe laufende App den Bildschirm, ohne Feed und ohne Browser, wo der das kann
+  // (Fullscreen API: Rechner, Android, iPad; das iPhone kennt sie nicht, dort deckt die App die
+  // Seite ab). Das Feld der App wird dafuer nie im DOM umgehaengt, sonst laedt ein iframe neu und die
+  // Musik bricht ab: es wird nur fest positioniert (.post__app--full), ein leeres Feld (platz) haelt
+  // seine Stelle im Post frei, dahinter liegt ein eigener Grund. Es fliegt von seinem Platz auf und
+  // zurueck wie die Bilder. Schliessen: "close", Escape, Zurueck (ein Eintrag im Verlauf).
+  //
+  // Die App erfaehrt es ueber full(an): beim Oeffnen einen Schritt, bevor ihr Feld gross wird, beim
+  // Schliessen einen Schritt, nachdem es wieder klein ist. So rechnet sie nie mit der Post-Ansicht
+  // in einem grossen Feld. resized() kommt sofort, wenn das Feld seine Groesse gewechselt hat, noch vor
+  // dem naechsten Bild. focus() nimmt den Fokus (true), sonst bekommt ihn "close".
+  // Auch im Editor (/post/); window.feedFull.box() ist das Feld im Vollbild oder null.
+
+  var full = null;          // das offene Vollbild einer App, sonst null
+  var fullPlace = '';       // Adresse, unter der es zuletzt offen war, solange die Seite danach nicht neu gebaut wurde
+  // Bewegung, fuer dieses Vollbild und das der Bilder
+  var EASE = ' cubic-bezier(0.2, 0.8, 0.2, 1)';
+  var FLY = 'transform 0.3s' + EASE + ', border-radius 0.3s ease';
+  var FADE_IN = 'opacity 0.3s ease';
+  var FADE_OUT = 'opacity 0.2s' + EASE;   // der Grund ist weg, bevor das Bild landet
+  var QUICK = 'opacity 0.15s ease';       // Knopf und Punkte
+
+  function tellFull(box, on) {
+    if (box.feedApp && box.feedApp.full) { box.feedApp.full(on); }
+  }
+
+  function resized(box) {
+    if (box.feedApp && box.feedApp.resized) { box.feedApp.resized(); }
+  }
+
+  function addFull(head, box, item) {
+    var button = el('button', 'post__share post__full', 'fullscreen');
+    var group = el('span', 'post__controls');
+    button.type = 'button';
+    button.addEventListener('click', function () { openFull(box, item, button); });
+    group.appendChild(button);
+    head.appendChild(group);
+  }
+
+  // Das echte Vollbild des Browsers. Er darf ablehnen; die App deckt die Seite trotzdem ab.
+  function realFull() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function askReal() {
+    var root = document.documentElement, ask = root.requestFullscreen || root.webkitRequestFullscreen, wait;
+    if (!ask || realFull()) { return; }
+    try {
+      wait = ask.call(root, { navigationUI: 'hide' });
+      if (wait && wait.catch) { wait.catch(function () { /* dann ohne */ }); }
+    } catch (e) { /* dann ohne */ }
+  }
+  function leaveReal() {
+    var quit = document.exitFullscreen || document.webkitExitFullscreen, wait;
+    if (!quit || !realFull()) { return; }
+    wait = quit.call(document);
+    if (wait && wait.catch) { wait.catch(function () { /* schon draussen */ }); }
+  }
+
+  // So gross steht die App im Feld v.box: ihr Format aus posts.json, ganz zu sehen und mittig.
+  function fullRect(v) {
+    var w = v.box.offsetWidth, h = v.box.offsetHeight, r = (v.item.width || 1) / (v.item.height || 1);
+    var iw = Math.min(w, h * r);
+    return { left: v.box.offsetLeft + (w - iw) / 2, top: v.box.offsetTop + (h - iw / r) / 2, width: iw, height: iw / r };
+  }
+
+  // Der Post steht wieder so hoch im Fenster wie beim Oeffnen, auch wenn das Telefon inzwischen
+  // gedreht wurde oder das Fenster des Browsers seine Groesse geaendert hat.
+  function realign(v) {
+    var node = v.space.parentNode ? v.space : v.box;
+    var off = node.isConnected ? node.getBoundingClientRect().top - v.top : 0;
+    if (Math.abs(off) >= 1) { window.scrollBy(0, off); }
+  }
+
+  // Was sonst auf der Seite laeuft, haelt an: Videos, Ton, andere Apps.
+  function hush(box, on) {
+    var nodes = document.querySelectorAll('.post__media'), boxes = document.querySelectorAll('.post__app'), i;
+    for (i = 0; i < nodes.length; i++) {
+      if (!nodes[i].pause) { continue; }
+      if (on) { nodes[i].pause(); }
+      if (watcher && nodes[i].tagName === 'VIDEO') { watcher[on ? 'unobserve' : 'observe'](nodes[i]); }
+    }
+    for (i = 0; on && i < boxes.length; i++) {
+      if (boxes[i] !== box && boxes[i].feedApp && boxes[i].feedApp.pause) { boxes[i].feedApp.pause(); }
+    }
+  }
+
+  function openFull(box, item, button) {
+    var rect = box.getBoundingClientRect(), root = document.documentElement, v;
+    if (full || root.classList.contains('full-open')) { return; }
+    v = full = {
+      box: box, item: item, button: button, top: rect.top, real: false, leaving: false,
+      space: el('div', 'post__app-space'), ground: el('div', 'full__ground'), close: el('button', 'full__close', 'close')
+    };
+    v.close.type = 'button';
+    v.close.addEventListener('click', leaveFull);
+    if (box.style.aspectRatio) { v.space.style.aspectRatio = box.style.aspectRatio; }
+    else { v.space.style.height = rect.height + 'px'; }
+    askReal();                                     // muss direkt auf den Klick folgen
+    window.history.pushState({ full: true }, '', window.location.href);
+    fullPlace = window.location.href;
+    hush(box, true);
+    tellFull(box, true);
+    // Erst nach der Nachricht an die App, und nicht im naechsten Bild (requestAnimationFrame),
+    // sonst zeigte ein iframe ein Bild lang seine alte Ansicht im neuen Feld.
+    window.setTimeout(function () { growFull(v, rect); }, 0);
+  }
+
+  function growFull(v, rect) {
+    var box = v.box, root = document.documentElement, gap;
+    if (full !== v || !box.parentNode) { return; }
+    gap = window.innerWidth - root.clientWidth;   // der Platz des Rollbalkens bleibt frei
+    root.classList.add('full-open');
+    root.setAttribute('data-full', v.item.src.replace(/^.*\//, '').replace(/\.js$/, ''));
+    if (gap > 0) { root.style.paddingRight = gap + 'px'; }
+    box.parentNode.insertBefore(v.space, box);
+    box.parentNode.insertBefore(v.ground, box);
+    box.appendChild(v.close);
+    box.classList.add('post__app--full');
+    resized(box);
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'fullscreen');
+    if (!(box.feedApp && box.feedApp.focus && box.feedApp.focus())) { v.close.focus({ preventScroll: true }); }
+
+    function alone() {
+      if (full !== v) { return; }
+      root.classList.add('full-alone');
+      v.close.style.opacity = '';
+    }
+    if (still() || !onScreen(rect)) { alone(); return; }
+    v.ground.style.opacity = v.close.style.opacity = '0';
+    box.style.transform = flight(fullRect(v), rect);
+    void box.offsetWidth;
+    box.style.transition = FLY;
+    v.ground.style.transition = v.close.style.transition = FADE_IN;
+    box.style.transform = v.ground.style.opacity = '';
+    after(box, 'transform', alone);
+  }
+
+  // now: ohne Bewegung, wenn der Post gleich entfernt wird.
+  function closeFull(now) {
+    var v = full, box, root = document.documentElement, rect;
+    if (!v) { return; }
+    full = null;
+    box = v.box;
+    root.classList.remove('full-alone');
+    leaveReal();
+    realign(v);
+
+    function finish() {
+      if (v.done) { return; }
+      v.done = true;
+      [v.space, v.ground, v.close].forEach(function (n) { if (n.parentNode) { n.parentNode.removeChild(n); } });
+      box.classList.remove('post__app--full');
+      ['role', 'aria-modal', 'aria-label'].forEach(function (n) { box.removeAttribute(n); });
+      box.style.transition = box.style.transform = '';
+      root.classList.remove('full-open');
+      root.removeAttribute('data-full');
+      root.style.paddingRight = '';
+      resized(box);
+      realign(v);
+      hush(box, false);
+      window.setTimeout(function () { if (!full || full.box !== box) { tellFull(box, false); } }, 0);
+      if (v.button.isConnected) { v.button.focus({ preventScroll: true }); }
+      if (!v.real) { return; }
+      // Der Browser verlaesst sein Vollbild erst jetzt und aendert dabei die Groesse des Fensters.
+      function again() { realign(v); }
+      window.addEventListener('resize', again);
+      window.setTimeout(function () { window.removeEventListener('resize', again); }, 1200);
+    }
+
+    rect = v.space.parentNode ? v.space.getBoundingClientRect() : null;
+    if (now || v.real || still() || !rect || !onScreen(rect)) { finish(); return; }
+    box.style.transition = FLY;
+    v.ground.style.transition = FADE_OUT;
+    v.close.style.transition = QUICK;
+    box.style.transform = flight(fullRect(v), rect);
+    v.ground.style.opacity = v.close.style.opacity = '0';
+    after(box, 'transform', finish);
+  }
+
+  // Schliessen ueber Knopf oder Escape: ueber das Zurueck des Browsers, wie beim Vollbild der Bilder.
+  function leaveFull() {
+    if (!full || full.leaving) { return; }
+    full.leaving = true;
+    if (window.history.state && window.history.state.full) { window.history.back(); }
+    else { closeFull(); }
+  }
+
+  // Wer das echte Vollbild verlaesst (Escape, Zurueck auf Android, Geste), verlaesst auch dieses.
+  function realChanged() {
+    if (!full) {
+      // erlaubt, als es schon wieder zu war
+      if (realFull() === document.documentElement) { leaveReal(); }
+      return;
+    }
+    if (realFull()) { full.real = true; } else if (full.real) { leaveFull(); }
+  }
+  document.addEventListener('fullscreenchange', realChanged);
+  document.addEventListener('webkitfullscreenchange', realChanged);
+  document.addEventListener('keydown', function (e) {
+    if (full && e.key === 'Escape') { e.preventDefault(); leaveFull(); }
+  });
+  // Steht vor dem popstate der Feed-Seite: Zurueck aus dem Vollbild (und danach wieder vorwaerts)
+  // aendert nichts an der Adresse, der Feed wird dafuer nicht neu gebaut.
+  window.addEventListener('popstate', function (e) {
+    if (full) { closeFull(); } else if (fullPlace !== window.location.href) { return; }
+    e.stopImmediatePropagation();
+  });
+  window.feedFull = { close: leaveFull, box: function () { return full ? full.box : null; } };
 
   function buildAudio(item, base) {
     var box = el('div', 'post__audio');
@@ -653,7 +870,7 @@
     var time = el('time', '', formatDate(post.date));
     var media = post.media || [];
     var visual = [];
-    var i;
+    var i, app;
 
     article.id = post.id;
     date.href = '#' + post.id;
@@ -677,7 +894,10 @@
       }
     }
     for (i = 0; i < media.length; i++) {
-      if (media[i].type === 'app') { article.appendChild(buildApp(media[i], base)); }
+      if (media[i].type === 'app') {
+        app = article.appendChild(buildApp(media[i], base));
+        if (media[i].full) { addFull(head, app, media[i]); }
+      }
       if (media[i].type === 'audio') { article.appendChild(buildAudio(media[i], base)); }
       if (media[i].type === 'file') { article.appendChild(buildFile(media[i], base)); }
     }
@@ -688,10 +908,17 @@
     container.appendChild(el('p', 'posts__note', message));
   }
 
-  // Vor dem Leeren eines Containers: seine Videos anhalten, freigeben und nicht mehr beobachten.
+  // Vor dem Leeren eines Containers: seine Videos anhalten, freigeben und nicht mehr beobachten,
+  // seine Apps beenden.
   function release(container) {
     var videos = container.querySelectorAll('video');
+    var boxes = container.querySelectorAll('.post__app');
     var i;
+    if (full && container.contains(full.box)) { closeFull(true); }
+    for (i = 0; i < boxes.length; i++) {
+      if (boxes[i].feedApp && boxes[i].feedApp.end) { boxes[i].feedApp.end(); }
+      boxes[i].feedApp = null;
+    }
     for (i = 0; i < videos.length; i++) {
       if (watcher) { watcher.unobserve(videos[i]); }
       videos[i].pause();
@@ -810,7 +1037,7 @@
       var url = linkTo(article.id);
       copy(url).then(
         function () {
-          button.textContent = 'link copied';
+          button.textContent = article.querySelector('.post__full') ? 'copied' : 'link copied';   // neben "fullscreen" ist wenig Platz
           button.className = 'post__share post__share--done';
           window.clearTimeout(timer);
           timer = window.setTimeout(function () {
@@ -821,7 +1048,8 @@
         function () { toast(url, 8); }      // ging nicht: den Link wenigstens zeigen
       );
     });
-    article.querySelector('.post__head').appendChild(button);
+    // neben "fullscreen", wenn der Post es hat
+    (article.querySelector('.post__controls') || article.querySelector('.post__head')).appendChild(button);
   }
 
   function find(id) {
@@ -836,8 +1064,10 @@
     var id = ONLY || window.location.hash.slice(1);
     var post;
     var articles, back, i, target;
+    fullPlace = '';
     try { id = decodeURIComponent(id); } catch (e) { id = ''; }
     post = id ? find(id) : null;
+    container.classList.toggle('posts--one', !!post);
     if (post || ONLY) {
       render(container, post ? [post] : [], FEED);
       if (!post) { container.innerHTML = ''; note(container, 'This post no longer exists.'); }
@@ -875,11 +1105,6 @@
   // das Karussell im Feed auf das zuletzt gesehene Bild und das Bild fliegt dorthin zurueck.
 
   var viewer = null;        // das offene Vollbild, sonst null
-  var EASE = ' cubic-bezier(0.2, 0.8, 0.2, 1)';
-  var FLY = 'transform 0.3s' + EASE + ', border-radius 0.3s ease';
-  var FADE_IN = 'opacity 0.3s ease';
-  var FADE_OUT = 'opacity 0.2s' + EASE;   // der Grund ist weg, bevor das Bild landet
-  var QUICK = 'opacity 0.15s ease';       // Knopf und Punkte
 
   // Verschiebung und Massstab, die ein Element mit dem Rechteck "from" so zeigen, als laege
   // es im Rechteck "to" (beide wie getBoundingClientRect).
@@ -1144,6 +1369,7 @@
     });
     viewerGestures(track, items.length);
     window.history.pushState({ viewer: true }, '', window.location.href);
+    fullPlace = '';   // das naechste Zurueck gehoert diesem Vollbild, nicht dem einer App
     close.focus({ preventScroll: true });
   }
 

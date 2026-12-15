@@ -990,25 +990,40 @@
   // ---------- Vorschau ----------
 
   // Der Post, wie er im Feed aussehen wird, mit den Dateien direkt vom Geraet.
+  var previewMedia = '';   // die Dateien, die gerade in der Vorschau stehen
   function showPreview() {
     var text = textInput.value.replace(/\s+$/, '');
     var old = editing ? findPost(current, editing) : null;
     var media = [];
-    var i, item, entry;
+    var i, item, entry, shown, post;
     if (preview.hidden) { return; }
-    window.feedRelease(preview);
-    preview.innerHTML = '';
     for (i = 0; i < attachments.length; i++) {
       item = attachments[i];
       if (item.old) {
         entry = { type: item.old.type, src: item.url, width: item.width, height: item.height, name: item.old.name, size: item.old.size };
         if (item.old.poster) { entry.poster = located(item.old.poster); }
         if (item.old.processing) { entry.processing = true; }
+        if (item.old.posterDark) { entry.posterDark = located(item.old.posterDark); }
+        if (item.old.full) { entry.full = true; }
         media.push(entry);
       } else {
         media.push({ type: item.kind, src: item.url, width: item.width, height: item.height, name: item.name, size: item.file.size });
       }
     }
+    // Beim Schreiben aendert sich nur der Text: die Dateien bleiben stehen, sonst wuerde ein Video
+    // oder eine App bei jeder Pause im Tippen neu geladen.
+    shown = JSON.stringify(media);
+    post = preview.querySelector('.post');
+    if (post && media.length && shown === previewMedia) {
+      entry = post.querySelector('.post__text');
+      if (entry) { post.removeChild(entry); }
+      entry = window.feedBuildPost({ id: 'preview', date: '', text: text }, '').querySelector('.post__text');
+      if (entry) { post.insertBefore(entry, post.querySelector('.post__head').nextSibling); }
+      return;
+    }
+    previewMedia = shown;
+    window.feedRelease(preview);
+    preview.innerHTML = '';
     if (!text && !media.length) {
       preview.appendChild(el('p', 'posts__note', 'Nothing to preview yet.'));
       return;
@@ -1369,7 +1384,7 @@
     if (!quiet) { say('Loading ...'); }
     loadState()
       .then(function (state) {
-        if (busy) { return; }             // inzwischen wird gepostet: die Liste kommt danach neu
+        if (busy || window.feedFull.box()) { return; }   // inzwischen wird gepostet: die Liste kommt danach neu
         showList(state.data.posts, state.when);
         if (!quiet) { say(''); }
       })
@@ -1486,7 +1501,8 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { return; }
     checkVersion();
-    if (token && !busy) { showEditor(true); }
+    // nicht, waehrend eine App der Liste das Vollbild hat: die Liste wird dabei neu gebaut
+    if (token && !busy && !window.feedFull.box()) { showEditor(true); }
   });
 
   // Werkzeuge: am grossen Bildschirm von Anfang an offen, am Telefon erst auf Wunsch.

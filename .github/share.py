@@ -173,7 +173,8 @@ PAGE = '''<!DOCTYPE html>
 
 
 def page(post, version):
-    text = plain(post.get('text', ''))
+    # Ein Post ohne Text heisst nach dem, was er zeigt: der Beschreibung (alt) des ersten Anhangs.
+    text = plain(post.get('text', '')) or next((m['alt'] for m in post.get('media', []) if m.get('alt')), '')
     first = next((line for line in text.split('\n') if line.strip()), '')
     title = cut(first, 70) or 'Post'
     values = {
