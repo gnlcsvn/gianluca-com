@@ -1,6 +1,22 @@
 {
   "posts": [
     {
+      "id": "20261217-171303",
+      "date": "2026-12-17T17:13:03+01:00",
+      "text": "I found my passion for pen plotting again. Now that Claude controls my AxiDraw V3.",
+      "media": [
+        {
+          "type": "video",
+          "src": "media/20261217-171303-1.mp4",
+          "width": 1280,
+          "height": 720,
+          "poster": "media/20261217-171303-1-poster.jpg",
+          "alt": "Time-lapse: an AxiDraw V3 pen plotter draws the z-fighting surface in blue and red ink on paper"
+        }
+      ],
+      "draft": true
+    },
+    {
       "id": "20261215-103000",
       "date": "2026-12-15T18:04:10+01:00",
       "text": "",
