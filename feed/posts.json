@@ -2,7 +2,7 @@
   "posts": [
     {
       "id": "20261217-171303",
-      "date": "2026-12-17T17:13:03+01:00",
+      "date": "2026-12-17T17:16:08+01:00",
       "text": "I found my passion for pen plotting again, now that Claude controls my AxiDraw V3.\n\nClaude can literally just control your hardware if you let it.",
       "media": [
         {
@@ -13,8 +13,7 @@
           "poster": "media/20261217-171303-1-poster.jpg",
           "alt": "Time-lapse: an AxiDraw V3 pen plotter draws the z-fighting surface in blue and red ink on paper"
         }
-      ],
-      "draft": true
+      ]
     },
     {
       "id": "20261215-103000",
