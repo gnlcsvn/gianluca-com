@@ -1,6 +1,21 @@
 {
   "posts": [
     {
+      "id": "20261220-130721",
+      "date": "2026-12-20T13:07:21+01:00",
+      "text": "How to spot quality AI creation in 2027 just ask yourself: Could a human have done it with enough/infinite time and energy?\n\nThe infinite part is where exceptional AI creation lies. \n\nimg: Hommage à Paul Klee by Frieder Nake, 1965",
+      "media": [
+        {
+          "type": "image",
+          "src": "media/20261220-130721-1.jpg",
+          "width": 1440,
+          "height": 1436,
+          "small": "media/20261220-130721-1-1080.jpg"
+        }
+      ],
+      "draft": true
+    },
+    {
       "id": "20261217-171303",
       "date": "2026-12-17T17:16:08+01:00",
       "text": "I found my passion for pen plotting again, now that Claude controls my AxiDraw V3.\n\nClaude can literally just control your hardware if you let it.",
