@@ -1,6 +1,65 @@
 {
   "posts": [
     {
+      "id": "20261222-091500",
+      "date": "2026-12-22T11:05:57+01:00",
+      "title": "A letter that counts itself",
+      "slug": "a-letter-that-counts-itself",
+      "text": "Every new model gets the same task from me: [build something overnight](https://gianlucasavino.com/feed/p/20261221-232959/) that was not possible before. This is what Claude built last night, rebuilt here as a post.\nEvery text below counts its own letters. Change a word and the numbers are wrong for a moment, then right again. No language model runs on this page: a search compiled to WebAssembly goes through billions of versions, often trillions, on your device until it finds one that is true.\n## I\nOne text that knows itself.\n![](2)\n## You\nTwelve sentences in twelve languages. None of them knows itself. Each one counts the next, and the last one counts the first. Turn the wheel, then edit the sentence at the top: all twelve find new numbers.\n![](3)\n## We\nA German and a French sentence. Each one counts both of them, itself included, and they agree on every number.\n![](4)\n## On paper\nThe same letter for my AxiDraw. Claude drew a one-stroke typeface for it in which every character is a whole number of millimetres of ink, so the letter can count its own ink and pen strokes as well. Layer 1 is the text, layer 2 the lines.\n![](5)\nLee Sallows published the first text of this kind in 1982 and called it an autogram. The collection at [autograms.net](https://autograms.net/) has many more. This paragraph has counted itself, too. It has three hundred and fifty-eight letters: nineteen a’s, two b’s, five c’s, ten d’s, forty-eight e’s, fourteen f’s, seven g’s, eighteen h’s, twenty-four i’s, two k’s, twelve l’s, five m’s, thirty-one n’s, twenty o’s, four p’s, nineteen r’s, thirty-nine s’s, forty-four t’s, ten u’s, six v’s, seven w’s, three x’s and nine y’s.",
+      "media": [
+        {
+          "type": "image",
+          "src": "media/20261222-091500-1.jpg",
+          "width": 1881,
+          "height": 1254,
+          "small": "media/20261222-091500-1-1080.jpg",
+          "alt": "Twelve sentences around a circle, with thousands of fine lines running from each number to the letters it counts"
+        },
+        {
+          "type": "app",
+          "src": "apps/autogram-letter.js",
+          "width": 1254,
+          "height": 666,
+          "alt": "A letter that lists how often each letter occurs in it, and stays right while you edit it",
+          "poster": "apps/autogram-letter.jpg",
+          "posterDark": "apps/autogram-letter-dark.jpg"
+        },
+        {
+          "type": "app",
+          "src": "apps/autogram-wheel.js",
+          "width": 1254,
+          "height": 1254,
+          "alt": "Twelve sentences in twelve languages around a circle, each counting the letters of the next",
+          "poster": "apps/autogram-wheel.jpg",
+          "posterDark": "apps/autogram-wheel-dark.jpg"
+        },
+        {
+          "type": "app",
+          "src": "apps/autogram-pair.js",
+          "width": 1254,
+          "height": 732,
+          "alt": "A German and a French sentence that both count the letters of the two of them",
+          "poster": "apps/autogram-pair.jpg",
+          "posterDark": "apps/autogram-pair-dark.jpg"
+        },
+        {
+          "type": "app",
+          "src": "apps/autogram-paper.js",
+          "width": 1254,
+          "height": 1774,
+          "alt": "An A4 sheet for a pen plotter: the letter in blue, the counting lines in red",
+          "poster": "apps/autogram-paper.jpg",
+          "posterDark": "apps/autogram-paper-dark.jpg"
+        }
+      ],
+      "cover": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      }
+    },
+    {
       "id": "20261221-232959",
       "date": "2026-12-21T23:29:59+01:00",
       "text": "Your are new. Opus 5.6 just came out. That’s you. I have one thing to ask every new model. Build me something overnight what was not possible before what will let me question what ai is NOT capable of. Make it like you want to make it. Just leave me in awe tomorrow morning when I come back. There are no further instructions.",
