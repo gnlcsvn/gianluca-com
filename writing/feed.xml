@@ -5,11 +5,35 @@
   <link rel="alternate" type="text/html" href="https://gianlucasavino.com/writing/"/>
   <link rel="self" type="application/atom+xml" href="https://gianlucasavino.com/writing/feed.xml"/>
   <id>https://gianlucasavino.com/writing/</id>
-  <updated>2026-12-15T08:10:43+01:00</updated>
+  <updated>2026-12-22T11:05:57+01:00</updated>
   <author>
     <name>Gian-Luca Savino</name>
     <uri>https://gianlucasavino.com/</uri>
   </author>
+  <entry>
+    <title type="text">A letter that counts itself</title>
+    <link rel="alternate" type="text/html" href="https://gianlucasavino.com/writing/a-letter-that-counts-itself/"/>
+    <id>https://gianlucasavino.com/writing/a-letter-that-counts-itself/</id>
+    <published>2026-12-22T11:05:57+01:00</published>
+    <updated>2026-12-22T11:05:57+01:00</updated>
+    <summary type="text">Every new model gets the same task from me: build something overnight that was not possible before. This is what Claude built last night, rebuilt here as a post. Every text below counts its own…</summary>
+    <content type="html">&lt;p&gt;&lt;img src=&quot;https://gianlucasavino.com/feed/media/20261222-091500-1.jpg&quot; alt=&quot;Twelve sentences around a circle, with thousands of fine lines running from each number to the letters it counts&quot;&gt;&lt;/p&gt;
+&lt;p&gt;Every new model gets the same task from me: &lt;a href=&quot;https://gianlucasavino.com/feed/p/20261221-232959/&quot;&gt;build something overnight&lt;/a&gt; that was not possible before. This is what Claude built last night, rebuilt here as a post.&lt;/p&gt;
+&lt;p&gt;Every text below counts its own letters. Change a word and the numbers are wrong for a moment, then right again. No language model runs on this page: a search compiled to WebAssembly goes through billions of versions, often trillions, on your device until it finds one that is true.&lt;/p&gt;
+&lt;h2&gt;I&lt;/h2&gt;
+&lt;p&gt;One text that knows itself.&lt;/p&gt;
+&lt;figure class=&quot;article__inline&quot;&gt;&lt;img class=&quot;post__media&quot; src=&quot;https://gianlucasavino.com/feed/apps/autogram-letter.jpg&quot; alt=&quot;A letter that lists how often each letter occurs in it, and stays right while you edit it&quot; loading=&quot;lazy&quot;&gt;&lt;/figure&gt;
+&lt;h2&gt;You&lt;/h2&gt;
+&lt;p&gt;Twelve sentences in twelve languages. None of them knows itself. Each one counts the next, and the last one counts the first. Turn the wheel, then edit the sentence at the top: all twelve find new numbers.&lt;/p&gt;
+&lt;figure class=&quot;article__inline&quot;&gt;&lt;img class=&quot;post__media&quot; src=&quot;https://gianlucasavino.com/feed/apps/autogram-wheel.jpg&quot; alt=&quot;Twelve sentences in twelve languages around a circle, each counting the letters of the next&quot; loading=&quot;lazy&quot;&gt;&lt;/figure&gt;
+&lt;h2&gt;We&lt;/h2&gt;
+&lt;p&gt;A German and a French sentence. Each one counts both of them, itself included, and they agree on every number.&lt;/p&gt;
+&lt;figure class=&quot;article__inline&quot;&gt;&lt;img class=&quot;post__media&quot; src=&quot;https://gianlucasavino.com/feed/apps/autogram-pair.jpg&quot; alt=&quot;A German and a French sentence that both count the letters of the two of them&quot; loading=&quot;lazy&quot;&gt;&lt;/figure&gt;
+&lt;h2&gt;On paper&lt;/h2&gt;
+&lt;p&gt;The same letter for my AxiDraw. Claude drew a one-stroke typeface for it in which every character is a whole number of millimetres of ink, so the letter can count its own ink and pen strokes as well. Layer 1 is the text, layer 2 the lines.&lt;/p&gt;
+&lt;figure class=&quot;article__inline&quot;&gt;&lt;img class=&quot;post__media&quot; src=&quot;https://gianlucasavino.com/feed/apps/autogram-paper.jpg&quot; alt=&quot;An A4 sheet for a pen plotter: the letter in blue, the counting lines in red&quot; loading=&quot;lazy&quot;&gt;&lt;/figure&gt;
+&lt;p&gt;Lee Sallows published the first text of this kind in 1982 and called it an autogram. The collection at &lt;a href=&quot;https://autograms.net/&quot;&gt;autograms.net&lt;/a&gt; has many more. This paragraph has counted itself, too. It has three hundred and fifty-eight letters: nineteen a’s, two b’s, five c’s, ten d’s, forty-eight e’s, fourteen f’s, seven g’s, eighteen h’s, twenty-four i’s, two k’s, twelve l’s, five m’s, thirty-one n’s, twenty o’s, four p’s, nineteen r’s, thirty-nine s’s, forty-four t’s, ten u’s, six v’s, seven w’s, three x’s and nine y’s.&lt;/p&gt;</content>
+  </entry>
   <entry>
     <title type="text">Why you don’t feel ownership over your AI creations</title>
     <link rel="alternate" type="text/html" href="https://gianlucasavino.com/writing/why-you-dont-feel-ownership-over-your-ai-creations/"/>
