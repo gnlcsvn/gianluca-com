@@ -1,6 +1,21 @@
 {
   "posts": [
     {
+      "id": "20261228-185930",
+      "date": "2026-12-28T18:59:30+01:00",
+      "text": "I always wanted Cmd/Ctrl+F in real life and it's finally here. I'm just missing the glasses for 100% convenience.\n\nI was looking for a book at the airport bookstore and asked the staff. They had no database to search, no idea of the book and no motivation to help me in the first place. So I took a picture of the full bookshelf and Claude found the book for me. Self-checkout and done.",
+      "media": [
+        {
+          "type": "image",
+          "src": "media/20261228-185930-1.jpg",
+          "width": 2000,
+          "height": 1637,
+          "small": "media/20261228-185930-1-1080.jpg",
+          "alt": "A bookstore shelf, darkened, with one book outlined in red and an arrow pointing to it"
+        }
+      ]
+    },
+    {
       "id": "20261222-091500",
       "date": "2026-12-22T11:05:57+01:00",
       "title": "A letter that counts itself",
