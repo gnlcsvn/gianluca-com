@@ -10,27 +10,34 @@
   <link rel="preload" href="/fonts/plex-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <style>
-    /* genuary, nur fuer den Januar 2027: ein Eintrag fuer sich, der leuchtet. Zum Entfernen diesen
-       Block, die Liste "card__links--genuary" und den Ordner genuary/ loeschen; die Posts bleiben im Feed. */
-    :root { --g1: #e23e1e; --g2: #e07a00; --g3: #b99500; --g4: #16a04f; --g5: #0a93b8; --g6: #3450dc; --g7: #c42bb0; }
-    @media (prefers-color-scheme: dark) {
-      :root { --g1: #ff5d45; --g2: #ff9a33; --g3: #ffd93b; --g4: #3fe07f; --g5: #35d0f5; --g6: #7d93ff; --g7: #ff6be4; }
-    }
+    /* genuary, nur fuer den Januar 2027: ein Eintrag fuer sich, bunt wie Code in einem Editor. Zum Entfernen
+       diesen Block, die Liste "card__links--genuary" und den Ordner genuary/ loeschen; die Posts bleiben im Feed.
+       Beim Laden tippt sich das Wort. Danach laeuft der Cursor alle 4s neu durch, und jeder Buchstabe,
+       an dem er vorbeikommt (0.11s je Zeichen), nimmt die naechste Farbe an; dann blinkt er am Ende. */
+    :root { --g1: #c4302b; --g2: #2458c9; --g3: #8a6a00; --g4: #8a3fb5; --g5: #2b7a32; --g6: #a85400; --g7: #0b7a85; }
+    @media (prefers-color-scheme: dark) { :root { --g1: #ff7b72; --g2: #79b8ff; --g3: #e3c567; --g4: #d2a8ff; --g5: #7ee787; --g6: #ffa657; --g7: #56d4dd; } }
     .card__links--genuary { margin-top: 2.2rem; }
-    .genuary { display: inline-block; }
-    @keyframes genuary {
-      0%, 100% { color: var(--g1); } 14.3% { color: var(--g2); } 28.6% { color: var(--g3); } 42.9% { color: var(--g4); }
-      57.1% { color: var(--g5); } 71.4% { color: var(--g6); } 85.7% { color: var(--g7); }
+    .genuary { position: relative; display: inline-block; }
+    .genuary span { color: var(--c); }
+    .genuary::after { content: ""; position: absolute; left: 0; top: 0.2em; width: 2px; height: 1.2em; background: var(--tinte); transform: translateX(7ch); }
+    @media (prefers-reduced-motion: no-preference) {
+      .genuary span {
+        animation: genuary-tippen 0.01s backwards, genuary-farbe 28s step-end infinite backwards;
+        animation-delay: calc((var(--n) + 1) * 0.11s), calc((var(--n) + 1) * 0.11s - var(--n) * 12s);
+      }
+      .genuary::after { animation: genuary-lauf 4s infinite, genuary-blinken 4s step-end infinite; }
     }
-    /* Pixelschrift, jeder Punkt 2px mit 1px Luft. Die Farben springen schraeg durch das Wort,
-       ein Pfad je Schraege (--n), jeder Punkt leuchtet in seiner Farbe. */
-    .genuary__pixel { display: block; overflow: visible; }
-    .genuary__pixel path {
-      fill: currentColor; filter: drop-shadow(0 0 2px currentColor);
-      animation: genuary 4.9s steps(1, end) infinite; animation-delay: calc(var(--n) * -0.14s);
+    @media (prefers-reduced-motion: reduce) { .genuary::after { display: none; } }
+    @keyframes genuary-tippen { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes genuary-farbe {
+      0% { color: var(--g1); } 14.2857% { color: var(--g2); } 28.5714% { color: var(--g3); } 42.8571% { color: var(--g4); }
+      57.1429% { color: var(--g5); } 71.4286% { color: var(--g6); } 85.7143%, 100% { color: var(--g7); }
     }
-    /* Ohne Bewegung: dieselben Farben, sie stehen still */
-    @media (prefers-reduced-motion: reduce) { .genuary * { animation-play-state: paused !important; } }
+    @keyframes genuary-lauf {
+      0% { transform: translateX(0); animation-timing-function: steps(7, end); }
+      19.25%, 100% { transform: translateX(7ch); }
+    }
+    @keyframes genuary-blinken { 0%, 45%, 70%, 95% { opacity: 1; } 32.5%, 57.5%, 82.5% { opacity: 0; } }
   </style>
 </head>
 <body>
@@ -53,7 +60,7 @@
       <li><a href="feed/">feed</a></li>
     </ul>
     <ul class="card__links card__links--genuary">
-      <li><a class="genuary" href="genuary/" aria-label="genuary"><svg class="genuary__pixel" viewBox="0 0 119 20" width="119" height="20" aria-hidden="true"><path style="--n:1" d="M3 0h2v2h-2zM0 3h2v2h-2z"/><path style="--n:2" d="M6 0h2v2h-2zM0 6h2v2h-2z"/><path style="--n:3" d="M9 0h2v2h-2zM0 9h2v2h-2z"/><path style="--n:4" d="M12 0h2v2h-2z"/><path style="--n:5" d="M12 3h2v2h-2zM3 12h2v2h-2z"/><path style="--n:6" d="M12 6h2v2h-2zM6 12h2v2h-2z"/><path style="--n:7" d="M12 9h2v2h-2zM9 12h2v2h-2zM3 18h2v2h-2zM21 0h2v2h-2zM18 3h2v2h-2z"/><path style="--n:8" d="M12 12h2v2h-2zM6 18h2v2h-2zM24 0h2v2h-2zM18 6h2v2h-2z"/><path style="--n:9" d="M12 15h2v2h-2zM9 18h2v2h-2zM27 0h2v2h-2zM21 6h2v2h-2zM18 9h2v2h-2z"/><path style="--n:10" d="M24 6h2v2h-2z"/><path style="--n:11" d="M30 3h2v2h-2zM27 6h2v2h-2zM21 12h2v2h-2z"/><path style="--n:12" d="M30 6h2v2h-2zM24 12h2v2h-2zM36 0h2v2h-2z"/><path style="--n:13" d="M27 12h2v2h-2zM39 0h2v2h-2zM36 3h2v2h-2z"/><path style="--n:14" d="M42 0h2v2h-2zM36 6h2v2h-2z"/><path style="--n:15" d="M45 0h2v2h-2zM36 9h2v2h-2z"/><path style="--n:16" d="M36 12h2v2h-2z"/><path style="--n:17" d="M48 3h2v2h-2z"/><path style="--n:18" d="M48 6h2v2h-2zM54 0h2v2h-2z"/><path style="--n:19" d="M48 9h2v2h-2zM54 3h2v2h-2z"/><path style="--n:20" d="M48 12h2v2h-2zM54 6h2v2h-2z"/><path style="--n:21" d="M54 9h2v2h-2z"/><path style="--n:22" d="M66 0h2v2h-2z"/><path style="--n:23" d="M66 3h2v2h-2zM57 12h2v2h-2z"/><path style="--n:24" d="M66 6h2v2h-2zM60 12h2v2h-2z"/><path style="--n:25" d="M66 9h2v2h-2zM63 12h2v2h-2zM75 0h2v2h-2z"/><path style="--n:26" d="M66 12h2v2h-2zM78 0h2v2h-2z"/><path style="--n:27" d="M81 0h2v2h-2zM75 6h2v2h-2zM72 9h2v2h-2z"/><path style="--n:28" d="M78 6h2v2h-2z"/><path style="--n:29" d="M84 3h2v2h-2zM81 6h2v2h-2zM75 12h2v2h-2z"/><path style="--n:30" d="M84 6h2v2h-2zM78 12h2v2h-2zM90 0h2v2h-2z"/><path style="--n:31" d="M84 9h2v2h-2zM81 12h2v2h-2zM90 3h2v2h-2z"/><path style="--n:32" d="M84 12h2v2h-2zM96 0h2v2h-2zM93 3h2v2h-2zM90 6h2v2h-2z"/><path style="--n:33" d="M99 0h2v2h-2zM90 9h2v2h-2z"/><path style="--n:34" d="M90 12h2v2h-2z"/><path style="--n:35" d="M105 0h2v2h-2z"/><path style="--n:36" d="M105 3h2v2h-2z"/><path style="--n:37" d="M105 6h2v2h-2z"/><path style="--n:38" d="M105 9h2v2h-2z"/><path style="--n:39" d="M117 0h2v2h-2z"/><path style="--n:40" d="M117 3h2v2h-2zM108 12h2v2h-2z"/><path style="--n:41" d="M117 6h2v2h-2zM111 12h2v2h-2z"/><path style="--n:42" d="M117 9h2v2h-2zM114 12h2v2h-2zM108 18h2v2h-2z"/><path style="--n:43" d="M117 12h2v2h-2zM111 18h2v2h-2z"/><path style="--n:44" d="M117 15h2v2h-2zM114 18h2v2h-2z"/></svg></a></li>
+      <li><a class="genuary" href="genuary/" aria-label="genuary"><span style="--n:0;--c:var(--g1)">g</span><span style="--n:1;--c:var(--g4)">e</span><span style="--n:2;--c:var(--g7)">n</span><span style="--n:3;--c:var(--g3)">u</span><span style="--n:4;--c:var(--g6)">a</span><span style="--n:5;--c:var(--g2)">r</span><span style="--n:6;--c:var(--g5)">y</span></a></li>
     </ul>
   </main>
 
