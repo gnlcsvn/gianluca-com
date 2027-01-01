@@ -1,6 +1,22 @@
 {
   "posts": [
     {
+      "id": "20270101-103500",
+      "date": "2027-01-01T10:35:00+01:00",
+      "text": "No AI could ~~do this~~",
+      "media": [
+        {
+          "type": "app",
+          "src": "apps/no-ai.js",
+          "width": 1,
+          "height": 1,
+          "poster": "apps/no-ai.jpg",
+          "alt": "Ten sentences in an empty white square, tapped through like a story. Each says what no AI could do and is struck out, with year and source. The last is handwritten: No AI could do this, with do this crossed out."
+        }
+      ],
+      "draft": true
+    },
+    {
       "id": "20261228-185930",
       "date": "2026-12-28T18:59:30+01:00",
       "text": "I always wanted Cmd/Ctrl+F in real life and it's finally here. I'm just missing the glasses for 100% convenience.\n\nI was looking for a book at the airport bookstore and asked the staff. They had no database to search, no idea of the book and no motivation to help me in the first place. So I took a picture of the full bookshelf and Claude found the book for me. Self-checkout and done.",
