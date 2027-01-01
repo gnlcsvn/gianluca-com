@@ -7,14 +7,15 @@
       "media": [
         {
           "type": "app",
-          "src": "apps/no-ai.js",
+          "src": "apps/no-ai-could-do-this.js",
           "width": 1,
           "height": 1,
-          "poster": "apps/no-ai.jpg",
+          "poster": "apps/no-ai-could-do-this.jpg",
           "alt": "Ten sentences in an empty white square, tapped through like a story. Each says what no AI could do and is struck out, with year and source. The last is handwritten: No AI could do this, with do this crossed out."
         }
       ],
-      "draft": true
+      "draft": true,
+      "series": "genuary"
     },
     {
       "id": "20261228-185930",

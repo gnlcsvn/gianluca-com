@@ -41,7 +41,10 @@ const B=[Math.min(...xs)-E,Math.min(...ys)-E,Math.max(...xs)+E,Math.max(...ys)+E
 function mount(box){
   const host=document.createElement('div');host.style.cssText='position:absolute;inset:0';
   const root=host.attachShadow({mode:'open'});
-  root.innerHTML='<style>'+CSS+'</style><div id="sq"><div id="mid"><p id="line"><span>No AI could</span><span id="txt"></span></p><p id="src"><span id="year"></span> <a id="ref" target="_blank" rel="noopener"></a></p></div><canvas id="c" role="img" aria-label="No AI could do this, handwritten with a finger, with do this crossed out"></canvas><div id="nav" role="group" aria-label="Sentences"></div></div>';
+  root.innerHTML='<div id="sq"><div id="mid"><p id="line"><span>No AI could</span><span id="txt"></span></p><p id="src"><span id="year"></span> <a id="ref" target="_blank" rel="noopener"></a></p></div><canvas id="c" role="img" aria-label="No AI could do this, handwritten with a finger, with do this crossed out"></canvas><div id="nav" role="group" aria-label="Sentences"></div></div>';
+  // Die Post-App verbietet eingebettete <style> (Content-Security-Policy), ein Stylesheet aus dem Skript nicht
+  try{const blatt=new CSSStyleSheet();blatt.replaceSync(CSS);root.adoptedStyleSheets=[blatt]}
+  catch(e){const st=document.createElement('style');st.textContent=CSS;root.prepend(st)}
   const $=i=>root.getElementById(i),sq=$('sq'),txt=$('txt'),ref=$('ref'),c=$('c'),ctx=c.getContext('2d');
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
   // on: nicht gehalten; seen: im Bild. Nur wenn beides stimmt, läuft die Uhr.
@@ -82,5 +85,5 @@ function mount(box){
   go(0);
   return{pause(){seen=false;cancelAnimationFrame(raf)},end(){cancelAnimationFrame(raf);io.disconnect();ro.disconnect();removeEventListener('pointerup',release);removeEventListener('pointercancel',release)}};
 }
-(window.feedApps=window.feedApps||{})['no-ai']=mount;
+(window.feedApps=window.feedApps||{})['no-ai-could-do-this']=mount;
 })();
