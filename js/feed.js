@@ -1393,6 +1393,8 @@
   // am Container, welcher Post gemeint ist und wo der Ordner feed/ liegt.
   var FEED = container.getAttribute('data-feed') || '';
   var ONLY = container.getAttribute('data-post') || '';
+  // Eine Sammlung (genuary/) ist der Feed, auf die Posts mit diesem "series" beschraenkt.
+  var SERIES = container.getAttribute('data-series') || '';
 
   // Die Adresse zum Teilen: die eigene Seite des Posts. Nur sie hat die Angaben, aus
   // denen WhatsApp, iMessage und andere eine Vorschau mit Bild bauen.
@@ -1547,7 +1549,7 @@
       render(container, post ? [post] : [], FEED);
       if (!post) { container.innerHTML = ''; note(container, 'This post no longer exists.'); }
       back = el('a', 'posts__back', '\u2190 all posts');
-      back.href = FEED || './';
+      back.href = (ONLY && FEED) || './';
       if (!ONLY) {
         // im Feed selbst: zurueck ohne neu zu laden, an die Stelle des Posts
         back.addEventListener('click', function (event) {
@@ -1562,7 +1564,7 @@
       if (!ONLY) { window.scrollTo(0, 0); }
       return;
     }
-    render(container, all.filter(function (p) { return !p.draft; }), FEED);
+    render(container, all.filter(function (p) { return !p.draft && (!SERIES || p.series === SERIES); }), FEED);
     articles = container.querySelectorAll('.post');
     for (i = 0; i < articles.length; i++) { addShare(articles[i]); addMore(articles[i]); }
     openable();
