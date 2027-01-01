@@ -2,7 +2,7 @@
   "posts": [
     {
       "id": "20270101-103500",
-      "date": "2027-01-01T10:35:00+01:00",
+      "date": "2027-01-01T11:11:49+01:00",
       "text": "No AI could ~~do this~~\n\n#genuary #genuary2027 #genuary1",
       "media": [
         {
@@ -13,8 +13,7 @@
           "poster": "apps/no-ai-could-do-this.jpg",
           "alt": "Ten sentences in an empty white square, tapped through like a story. Each says what no AI could do and is struck out, with year and source. The last is handwritten: No AI could do this, with do this crossed out."
         }
-      ],
-      "draft": true
+      ]
     },
     {
       "id": "20261228-185930",
