@@ -1393,8 +1393,12 @@
   // am Container, welcher Post gemeint ist und wo der Ordner feed/ liegt.
   var FEED = container.getAttribute('data-feed') || '';
   var ONLY = container.getAttribute('data-post') || '';
-  // Eine Sammlung (genuary/) ist der Feed, auf die Posts mit diesem "series" beschraenkt.
-  var SERIES = container.getAttribute('data-series') || '';
+  // Eine Sammlung (genuary/) ist der Feed, auf die Posts mit diesem Hashtag beschraenkt;
+  // eine Zahl dahinter zaehlt mit (#genuary, #genuary1, #genuary2027).
+  var TAG = container.getAttribute('data-tag') || '';
+  function tagged(post) {
+    return !TAG || new RegExp('(^|\\s)#' + TAG + '\\d*(?![\\w-])', 'i').test(post.text || '');
+  }
 
   // Die Adresse zum Teilen: die eigene Seite des Posts. Nur sie hat die Angaben, aus
   // denen WhatsApp, iMessage und andere eine Vorschau mit Bild bauen.
@@ -1564,7 +1568,7 @@
       if (!ONLY) { window.scrollTo(0, 0); }
       return;
     }
-    render(container, all.filter(function (p) { return !p.draft && (!SERIES || p.series === SERIES); }), FEED);
+    render(container, all.filter(function (p) { return !p.draft && tagged(p); }), FEED);
     articles = container.querySelectorAll('.post');
     for (i = 0; i < articles.length; i++) { addShare(articles[i]); addMore(articles[i]); }
     openable();
